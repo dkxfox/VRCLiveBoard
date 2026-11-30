@@ -1039,6 +1039,11 @@
 - 实测: 单 WAV cue live 模式 cueChild=null, master level 0.25; 双 192k/24bit FLAC+监听 6s+ cueFrames 增长, master 有电平, 无错误; stop 后 status running=false。
 - 限制: live 模式下 Cue 的 `duck` 参数暂未应用; Cue 加载/解码在 CueHost timer 线程, 大文件首次装载约 0.5~1s(音频不受阻)。
 - 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `30284e1`。
+## 439. Cue 运镜内部化(2026-11-30)
+- 新增 `src/camera/mixer-camera.js`: 主程序直接扫描 VRChat CameraPaths、拆分 >6 关键帧、OSC `/dolly/Import`、`/dolly/Play`; 主页面 Cue 运镜不再经 camera-path 插件 API。
+- 主 API: `GET /api/mixer/cameras`, `POST /api/mixer/camera/import|play|stop`; 默认目录 `Documents/VRChat/CameraPaths`, OSC 9000; 临时文件仍放 CameraPaths 并 `_vrcliveboard_tmp_` 前缀。
+- 验证: 列表实际扫描到 9 个预设; 12 点预设自动拆 2 段, import/play/stop 均返回 ok; 页面已无 `plugCall(camera-path)` 调用。
+- camera-path 插件仍保留供相机控制台/其它功能, 但混音台 Cue 不再依赖它。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1140,5 +1145,6 @@
 | 436 | 2026-11-28 | Cue 文件选择器 + 每行增益 |
 | 437 | 2026-11-28 | 进度存档 |
 | 438 | 2026-11-30 | Cue 与 LiveEngine 同一输出回调 |
+| 439 | 2026-11-30 | Cue 运镜内部化 |
 
 <!-- DEV-NOTES-INDEX:END -->
