@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 
 // Persistent live mixer for the plugin. Reads a flat JSON config written by
 // index.js and runs until the plugin kills the process.
@@ -29,6 +30,9 @@ internal static class LiveEngine
         string customId = S(json, "custom");
         string monitorId = S(json, "monitorOutput");
         string statusPath = S(json, "status");
+        string cueCommandPath = S(json, "cueCommand");
+        string cueStatusPath = S(json, "cueStatus");
+        string cueControlPath = S(json, "cueControl");
         double micGainDb = N(json, "micGainDb", 4.0);
         double musicGain = N(json, "musicGain", 0.72);
         double systemGain = N(json, "systemGain", 1.0);
@@ -63,7 +67,8 @@ internal static class LiveEngine
         WasapiLoopbackCapture loop = null;
         WasapiCapture micCap = null, customCap = null;
         WasapiOut output = null, monitorOut = null;
-        Timer statusTimer = null, controlTimer = null;
+        Timer statusTimer = null, controlTimer = null, cueTimer = null;
+        CueHost cueHost = null;
         StatusBox statusBox = new StatusBox();
         try
         {
@@ -137,6 +142,8 @@ internal static class LiveEngine
                 var customF = new float[Rate * Channels / 100];
                 var outF = new float[sysF.Length];
                 var monF = new float[sysF.Length];
+                var cueF = new float[sysF.Length];
+                var cueTmp = new float[sysF.Length];
                 var outBytes = new byte[sysF.Length * sizeof(float)];
                 var monBytes = new byte[sysF.Length * sizeof(float)];
                 var sw = Stopwatch.StartNew();
@@ -146,6 +153,8 @@ internal static class LiveEngine
                     statusTimer = new Timer(delegate { statusBox.Write(statusPath); }, null, 33, 33);
                 }
                 if (!string.IsNullOrEmpty(controlPath)) controlTimer = new Timer(delegate { control.Load(controlPath); }, null, 0, 100);
+                if (!string.IsNullOrEmpty(cueCommandPath)) cueHost = new CueHost(cueCommandPath, cueStatusPath, cueControlPath);
+                if (cueHost != null) cueTimer = new Timer(delegate { cueHost.Poll(); cueHost.WriteStatus(cueStatusPath); }, null, 0, 100);
                 try { Thread.CurrentThread.Priority = ThreadPriority.AboveNormal; } catch { }
                 var loopClock = Stopwatch.StartNew();
                 long nextLoopMs = 0;
@@ -161,6 +170,30 @@ internal static class LiveEngine
                     CaptureTest.ReadSome(micSp, micF, micF.Length);
                     if (customSp != null) CaptureTest.ReadSome(customSp, customF, customF.Length);
                     int nf = sysF.Length / Channels;
+                    var cue = cueHost == null ? null : cueHost.Current;
+                    bool cueStarted = false;
+                    Array.Clear(cueF, 0, cueF.Length);
+                    if (cue != null)
+                    {
+                        if (cue.StartFrame < 0) cue.StartFrame = frames + cue.LeadFrames;
+                        if (frames >= cue.StartFrame)
+                        {
+                            cueStarted = true;
+                            bool anyCue = false;
+                            foreach (var ct in cue.Tracks)
+                            {
+                                if (ct.Done) continue;
+                                int got = ReadSome(ct.Provider, cueTmp, cueTmp.Length);
+                                for (int ci = 0; ci < got; ci++) cueF[ci] += (float)(cueTmp[ci] * ct.Gain);
+                                if (got < cueTmp.Length) ct.Done = true;
+                                anyCue = true;
+                            }
+                            bool allDone = true;
+                            foreach (var ct in cue.Tracks) if (!ct.Done) { allDone = false; break; }
+                            if (!anyCue || allDone) cue.Done = true;
+                            cue.Frames += nf;
+                        }
+                    }
                     for (int i = 0; i < nf; i++)
                     {
                         float l = sysF[i * Channels];
@@ -196,6 +229,23 @@ internal static class LiveEngine
                         outF[i * Channels] = mixed;
                         outF[i * Channels + 1] = mixed;
                     }
+                    if (cueStarted && cue != null)
+                    {
+                        for (int i = 0; i < cueF.Length; i++)
+                        {
+                            float cv = (float)(cueF[i] * cue.Gain);
+                            if (masterMuted) cv = 0f; else cv = (float)(cv * masterGain);
+                            outF[i] += cv;
+                            if (outF[i] > 1f) outF[i] = 1f; else if (outF[i] < -1f) outF[i] = -1f;
+                            if (Math.Abs(outF[i]) > masterPeak) masterPeak = Math.Abs(outF[i]);
+                            if (cue.Monitor)
+                            {
+                                monF[i] += cv;
+                                if (monF[i] > 1f) monF[i] = 1f; else if (monF[i] < -1f) monF[i] = -1f;
+                            }
+                            if (Math.Abs(cueF[i]) > cue.Peak) cue.Peak = Math.Abs(cueF[i]);
+                        }
+                    }
                     Buffer.BlockCopy(outF, 0, outBytes, 0, outBytes.Length);
                     outBuf.AddSamples(outBytes, 0, outBytes.Length);
                     if (monitorOut != null) { Buffer.BlockCopy(monF, 0, monBytes, 0, monBytes.Length); monBuf.AddSamples(monBytes, 0, monBytes.Length); }
@@ -218,6 +268,7 @@ internal static class LiveEngine
         {
             try { if (statusTimer != null) statusTimer.Dispose(); } catch { }
             try { if (controlTimer != null) controlTimer.Dispose(); } catch { }
+            try { if (cueTimer != null) cueTimer.Dispose(); } catch { }
             try { if (monitorOut != null) monitorOut.Dispose(); } catch { }
             try { if (output != null) output.Dispose(); } catch { }
             try { if (loop != null) loop.Dispose(); } catch { }
@@ -303,6 +354,184 @@ internal static class LiveEngine
             }
             catch { }
         }
+    }
+
+    private sealed class LiveCueTrack
+    {
+        public string Path;
+        public ISampleProvider Provider;
+        public double Gain = 1.0;
+        public bool Done;
+        public long DurationMs;
+    }
+
+    private sealed class LiveCue
+    {
+        public System.Collections.Generic.List<LiveCueTrack> Tracks = new System.Collections.Generic.List<LiveCueTrack>();
+        public long StartFrame = -1;
+        public long Frames = 0;
+        public long DurationFrames = 1;
+        public int LeadFrames = 0;
+        public double Gain = 1.0;
+        public bool Monitor = false;
+        public string Files = "";
+        public long StartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        public double Peak = 0;
+        public bool Done = false;
+    }
+
+    // Loads cue requests off the audio thread and publishes the current cue
+    // to the live audio callback. Requests are small line-based files so the
+    // C# side does not need a JSON parser.
+    private sealed class CueHost
+    {
+        private readonly string commandPath, statusPath, controlPath;
+        private readonly object gate = new object();
+        private LiveCue current;
+        private string lastId = "";
+        private volatile bool loading;
+        private volatile string error = "";
+
+        public CueHost(string command, string status, string control)
+        {
+            commandPath = command; statusPath = status; controlPath = control;
+        }
+
+        public LiveCue Current { get { lock (gate) { return current; } } }
+
+        public void Poll()
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(commandPath) || !File.Exists(commandPath)) return;
+                var lines = File.ReadAllLines(commandPath, Encoding.UTF8);
+                var map = new System.Collections.Generic.Dictionary<string, string>();
+                var fileLines = new System.Collections.Generic.List<string>();
+                foreach (var line in lines)
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = line.Substring(0, eq), v = line.Substring(eq + 1);
+                    if (k == "file") fileLines.Add(v); else map[k] = v;
+                }
+                string id; map.TryGetValue("id", out id);
+                if (string.IsNullOrEmpty(id) || id == lastId) return;
+                lastId = id;
+                string action = "start"; map.TryGetValue("action", out action);
+                if (action == "stop" || action == "clear")
+                {
+                    lock (gate) { current = null; }
+                    loading = false;
+                    return;
+                }
+                loading = true;
+                error = "";
+                try
+                {
+                    int leadMs = 0; double gain = 1; bool monitor = false;
+                    string tmp;
+                    if (map.TryGetValue("lead", out tmp)) int.TryParse(tmp, out leadMs);
+                    if (map.TryGetValue("gain", out tmp)) double.TryParse(tmp, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out gain);
+                    if (map.TryGetValue("monitor", out tmp)) monitor = tmp == "1";
+                    var cue = new LiveCue();
+                    cue.LeadFrames = Math.Max(0, Math.Min(5000, leadMs)) * Rate / 1000;
+                    cue.Gain = Math.Max(0.0, Math.Min(2.0, gain));
+                    cue.Monitor = monitor;
+                    long maxMs = 0;
+                    var names = new System.Collections.Generic.List<string>();
+                    foreach (var fl in fileLines)
+                    {
+                        int sep = fl.LastIndexOf('|');
+                        if (sep < 0) continue;
+                        string b64 = fl.Substring(0, sep);
+                        double gdb;
+                        double.TryParse(fl.Substring(sep + 1), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out gdb);
+                        string path;
+                        try { path = Encoding.UTF8.GetString(Convert.FromBase64String(b64)); } catch { continue; }
+                        long dur;
+                        var sp = LoadTrack(path, out dur);
+                        cue.Tracks.Add(new LiveCueTrack { Path = path, Provider = sp, Gain = Math.Pow(10.0, gdb / 20.0), DurationMs = dur });
+                        names.Add(path);
+                        if (dur > maxMs) maxMs = dur;
+                    }
+                    if (cue.Tracks.Count == 0) throw new Exception("NO_CUE_FILES");
+                    cue.Files = string.Join("|", names.ToArray());
+                    cue.DurationFrames = Math.Max(1, (maxMs + cue.LeadFrames * 1000L / Rate) * Rate / 1000L);
+                    lock (gate) { current = cue; }
+                }
+                catch (Exception e) { error = e.Message; lock (gate) { current = null; } }
+                finally { loading = false; }
+            }
+            catch (Exception e) { error = e.Message; }
+            try
+            {
+                if (!string.IsNullOrEmpty(controlPath) && File.Exists(controlPath))
+                {
+                    string line = File.ReadAllText(controlPath, Encoding.UTF8);
+                    int eq = line.IndexOf('=');
+                    double g;
+                    if (eq > 0 && double.TryParse(line.Substring(eq + 1).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g))
+                    {
+                        var c = Current;
+                        if (c != null) c.Gain = Math.Max(0.0, Math.Min(2.0, g));
+                    }
+                }
+            }
+            catch { }
+        }
+
+        public void WriteStatus(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return;
+            LiveCue c = Current;
+            bool run = c != null && !c.Done;
+            long f = c == null ? 0 : c.Frames;
+            long d = c == null ? 1 : c.DurationFrames;
+            double p = d > 0 ? Math.Min(1.0, (double)f / d) : 0;
+            double lv = c == null ? 0 : c.Peak;
+            if (c != null) c.Peak = 0;
+            string err = error;
+            try
+            {
+                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (run ? "true" : "false") + ",\"loading\":" + (loading ? "true" : "false") + ",\"frames\":" + f + ",\"durationMs\":" + (d * 1000L / Rate) + ",\"progress\":" + CaptureTest.F(p) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(c == null ? "" : c.Files) + "\",\"error\":\"" + CaptureTest.J(err) + "\"}");
+            }
+            catch { }
+        }
+    }
+
+    private static ISampleProvider LoadTrack(string path, out long durationMs)
+    {
+        if (!File.Exists(path)) throw new Exception("FILE_NOT_FOUND: " + path);
+        ISampleProvider sp;
+        if (path.EndsWith(".flac", StringComparison.OrdinalIgnoreCase))
+        {
+            var mf = new MediaFoundationReader(path);
+            sp = mf.ToSampleProvider();
+            durationMs = (long)mf.TotalTime.TotalMilliseconds;
+        }
+        else
+        {
+            var reader = new AudioFileReader(path);
+            sp = reader;
+            durationMs = (long)reader.TotalTime.TotalMilliseconds;
+        }
+        if (sp.WaveFormat.SampleRate != Rate) sp = new WdlResamplingSampleProvider(sp, Rate);
+        if (sp.WaveFormat.Channels == 1) sp = new MonoToStereoSampleProvider(sp);
+        else if (sp.WaveFormat.Channels > 2) throw new Exception("UNSUPPORTED_CHANNELS: " + path);
+        return sp;
+    }
+
+    private static int ReadSome(ISampleProvider sp, float[] buf, int count)
+    {
+        int got = 0;
+        while (got < count)
+        {
+            int n = sp.Read(buf, got, count - got);
+            if (n <= 0) break;
+            got += n;
+        }
+        for (int i = got; i < count; i++) buf[i] = 0f;
+        return got;
     }
 
     private sealed class StatusBox

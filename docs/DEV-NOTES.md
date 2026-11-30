@@ -1031,6 +1031,13 @@
 - 旧 virtual-mixer 插件仍在但主页面已不依赖; camera-path 运镜仍走插件; Cue 仍是独立进程。
 - 验证: 全量 gates **16 PASS / 0 FAIL**; 高码率/并发/单核低配 Cue 均 0.98~1.01x; 最近提交 `9d49a14`。
 - 交接: 下次先读 `docs/SESSION-2026-11-23-SUMMARY.md`(已改写为 2026-11-28 当前状态)与功能卡; 优先 Cue/Live 同回调、运镜内部化、插件退役/打包。
+## 438. Cue 与 LiveEngine 同一输出回调(2026-11-30)
+- 主 LiveEngine 新增 CueHost: 读取 `live-cue-command.txt` 后台加载 Cue 文件, 音频回调内混入主输出/监听; LiveEngine 运行时的 Cue 不再启动独立 CueEngine 进程。
+- 命令/状态/增益: `live-cue-command.txt` / `live-cue-status.json` / `live-cue-control.txt`; 支持双文件、每行 gainDb、lead、监听、实时 Cue 音量。
+- manager 分支: live engine 运行时 `cue/cueStop/cueClear/cueStatus/setCueGain` 走文件协议; 未运行时回退原 CueEngine(监听/闪避/独立进程)。
+- Live 回调内 Cue 受 master 增益/M 影响, 监听轨单独混入 monitor; Cue status frames/progress/level 由 CueHost 100ms 写出。
+- 实测: 单 WAV cue live 模式 cueChild=null, master level 0.25; 双 192k/24bit FLAC+监听 6s+ cueFrames 增长, master 有电平, 无错误; stop 后 status running=false。
+- 限制: live 模式下 Cue 的 `duck` 参数暂未应用; Cue 加载/解码在 CueHost timer 线程, 大文件首次装载约 0.5~1s(音频不受阻)。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1131,5 +1138,6 @@
 | 435 | 2026-11-28 | 预设 + CABLE 检测提示 |
 | 436 | 2026-11-28 | Cue 文件选择器 + 每行增益 |
 | 437 | 2026-11-28 | 进度存档 |
+| 438 | 2026-11-30 | Cue 与 LiveEngine 同一输出回调 |
 
 <!-- DEV-NOTES-INDEX:END -->

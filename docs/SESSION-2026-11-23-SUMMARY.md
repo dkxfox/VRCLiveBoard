@@ -2,14 +2,14 @@
 
 > 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 424–436 与功能卡。
 > 当前程序：VRCLiveBoard 1.4.8「补漏」EA；混音台主功能已迁入主程序。
-> 工作区：main 与 origin 同步；最近提交 `9d49a14`。
+> 工作区：main 与 origin 同步；最近提交见 `git log`；Cue/Live 同回调 2026-11-30 已完成。
 
 ## 0. 当前状态
 
 - 主控制台已有 **“混音台”Tab**，页面 `src/web/public/mixer-page.js`。
 - 主程序持有引擎：`src/audio/mixer/engine/` + `src/audio/mixer-manager.js`。
 - 主 API：`/api/mixer/status|devices|config|channel|monitor|start|stop|meter|cue|cue/stop|cue/clear|cue/status|cue/gain|preset|pick-file|latency`。
-- 旧 `plugins/virtual-mixer` 仍保留，但主页面已不依赖它；插件引擎尚未同步 M/S/监听/降噪，**不要再用旧插件操作**。插件退役仍待办。
+- Cue 与 Live 已同回调（Live 运行时）; 旧 `plugins/virtual-mixer` 仍保留，但主页面已不依赖它；插件引擎尚未同步 M/S/监听/降噪，**不要再用旧插件操作**。插件退役仍待办。
 - camera-path 插件 `plugins/camera-path` v0.4.1 仍承担运镜；cue 的相机联动仍走插件 API，**运镜尚未内部化**。
 
 ## 1. 已完成功能
@@ -47,7 +47,7 @@
 
 ## 3. 已知限制 / 风险
 
-- Cue 仍是**独立进程**，不是与 LiveEngine 同一输出回调。
+- Cue 在 LiveEngine 运行时已由 **CueHost 同一输出回调**混音；LiveEngine 未运行才回退独立 CueEngine。
 - 运镜仍依赖 camera-path 插件，Cue 与运镜不是采样级锁定。
 - 麦克风降噪只有一个门限开关；没有 light/standard/strong、RNNoise、高通、压缩。
 - 只有 1 个自定义通道；计划里的 自定义 2 / 8 通道、“添加通道”未做。
@@ -59,7 +59,7 @@
 
 ## 4. 下次优先做
 
-1. **Cue 与 LiveEngine 同一输出回调**（同步/监听/闪避的真正统一）。
+1. ~~Cue 与 LiveEngine 同一输出回调~~（2026-11-30 已完成 live 分支；Cue duck live/运行中监听切换仍待补）。
 2. **运镜内部化**，去掉主页面对外部 camera-path 插件 API 的依赖；再评估精确锁相。
 3. 降噪完整挡位 + 高通 + mic 压缩 + 预设完善。
 4. 自定义 2 / 多通道与“添加通道”。
