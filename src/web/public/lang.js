@@ -146,3 +146,6 @@ advTitle:'Advanced (usually untouched)', portsOsc:'OSC send port:', portsApply:'
 
 // Cue 行增益标签(2026-11-30)
 (function(){var N=JSON.parse("{\"zh-CN\":{\"vmGain\":\"增益\"},\"zh-TW\":{\"vmGain\":\"增益\"},\"en\":{\"vmGain\":\"Gain\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();
+
+// Cue 运镜同步/输出提示(2026-11-30)
+(function(){var N=JSON.parse("{\"zh-CN\":{\"vmCueCameraSync\":\"运镜同步\",\"vmNoSendWarn\":\"检测到声音，但没有通道开启跳线，VRChat 收不到\",\"vmMasterMuteWarn\":\"主输出已静音，VRChat 收不到声音\"},\"zh-TW\":{\"vmCueCameraSync\":\"運鏡同步\",\"vmNoSendWarn\":\"偵測到聲音，但沒有通道開啟跳線，VRChat 收不到\",\"vmMasterMuteWarn\":\"主輸出已靜音，VRChat 收不到聲音\"},\"en\":{\"vmCueCameraSync\":\"Camera sync\",\"vmNoSendWarn\":\"Audio detected but no channel is sent to the cable; VRChat cannot hear it\",\"vmMasterMuteWarn\":\"Master output is muted; VRChat cannot hear it\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();

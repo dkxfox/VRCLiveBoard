@@ -1077,6 +1077,12 @@
 - 混音台保留联动信号: `POST /api/mixer/cue` 返回 `startedAt/leadMs/files`; `GET /api/mixer/cue/status` 同样带 `startedAt/leadMs`; 页面起播派发 `mixer-cue-started` DOM 事件。
 - 运镜仍由独立 camera-path 插件/功能负责; 独立功能可先调用 mixer `cue` 取得 `leadMs` 和起播时刻, 再按自己的时钟启动运镜。
 - 验证: 主页面已无 camera 下拉/API 调用; route 93/93; 语法/i18n 检查通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `71a6425`。
+## 445. Cue 运镜同步开关 + 混音状态高亮/无跳线提示(2026-11-30)
+- Cue 控制卡新增“运镜同步”开关(仅联动信号, 不做相机控制): `cueCameraSync` 配置/`cameraSync` 参数; `/api/mixer/cue` 与 `cue/status` 返回 `cameraSync`, 页面起播 DOM event 带 `cameraSync`; 独立运镜功能自行消费。
+- 开始/停止按钮状态: 运行中“停止混音”红色高亮、“开始混音”降饱和且禁用; 停止后恢复。状态由 meter/status 轮询同步。
+- 新增输出提示条: 引擎运行且检测到声音时, 如果没有任何通道实际送跳线(Mute/Solo/送线综合判断)提示“没有通道开启跳线”; 主输出静音时提示“主输出已静音”。
+- 说明: 提示是状态提示, 不修改音频; 声音阈值约 -48dB; 提示保持约 0.9s 防抖。
+- 验证: JS/i18n 检查通过; 全量 gates 待收口。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1184,5 +1190,6 @@
 | 442 | 2026-11-30 | Cue 卡片重做 + 开关只生效一次的根因 |
 | 443 | 2026-11-30 | Cue 回避跟随麦克风通道“跳线”状态 |
 | 444 | 2026-11-30 | 纠正: 运镜不属于混音台, 只保留联动信号 |
+| 445 | 2026-11-30 | Cue 运镜同步开关 + 混音状态高亮/无跳线提示 |
 
 <!-- DEV-NOTES-INDEX:END -->
