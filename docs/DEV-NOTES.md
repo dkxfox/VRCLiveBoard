@@ -1087,7 +1087,7 @@
 - 用户反馈: 黄色无跳线提示出现/消失会让按钮区整体上下移动, 影响点击。
 - 修复: `.mxpWarn` 改为固定 32px 高度占位, 默认透明/不可见; 只有 `.on` 时显示黄条; 单行 nowrap+ellipsis, 不改变布局。
 - 显示/隐藏改为 class 切换, 不再用 display:none/block; 运行停止/无声音/页面隐藏统一 hideWarn。
-- 验证: app.js 语法/i18n 检查通过; 全量 gates 待收口。
+- 验证: app.js 语法/i18n 检查通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `0562137`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
