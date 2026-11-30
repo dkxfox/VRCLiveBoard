@@ -1076,7 +1076,7 @@
 - 已撤销混音台内的 camera bridge: 删除 `src/camera/mixer-camera.js`、`/api/mixer/camera*` 路由、Cue 区运镜下拉与 Import/Play 调用; 路由基线 96→93。
 - 混音台保留联动信号: `POST /api/mixer/cue` 返回 `startedAt/leadMs/files`; `GET /api/mixer/cue/status` 同样带 `startedAt/leadMs`; 页面起播派发 `mixer-cue-started` DOM 事件。
 - 运镜仍由独立 camera-path 插件/功能负责; 独立功能可先调用 mixer `cue` 取得 `leadMs` 和起播时刻, 再按自己的时钟启动运镜。
-- 验证: 主页面已无 camera 下拉/API 调用; route 93/93; 语法/i18n 检查通过; 全量 gates 待收口。
+- 验证: 主页面已无 camera 下拉/API 调用; route 93/93; 语法/i18n 检查通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `71a6425`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
