@@ -1050,7 +1050,7 @@
 - 修复: manager live cue 命令新增 `duck=1`; LiveEngine 为 Cue 建左右 Ducker, 用 mic 侧链(尊重 mute/solo)处理 cue, 再叠加 master; CueEngine 回退路径保持原 duck。
 - 页面 Cue区新增“讲话闪避”总开关, `cueDuck`/`duckEnabled` 均从配置回填并保存; 预设不再硬编码在 manager。
 - 预设迁到 `src/audio/mixer/presets.json`(可编辑): music / radio / sing; radio 同时打开 `cueDuck`; manager 启动读取; 格式/字段见文件 note。
-- 实测: radio 预设返回 `duckEnabled=true,cueDuck=true`; live cue 命令文件含 `duck=1`; engine 编译通过。
+- 实测: radio 预设返回 `duckEnabled=true,cueDuck=true`; live cue 命令文件含 `duck=1`; engine 编译通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `3d6559f`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
