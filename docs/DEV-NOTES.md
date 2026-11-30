@@ -1038,6 +1038,7 @@
 - Live 回调内 Cue 受 master 增益/M 影响, 监听轨单独混入 monitor; Cue status frames/progress/level 由 CueHost 100ms 写出。
 - 实测: 单 WAV cue live 模式 cueChild=null, master level 0.25; 双 192k/24bit FLAC+监听 6s+ cueFrames 增长, master 有电平, 无错误; stop 后 status running=false。
 - 限制: live 模式下 Cue 的 `duck` 参数暂未应用; Cue 加载/解码在 CueHost timer 线程, 大文件首次装载约 0.5~1s(音频不受阻)。
+- 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `30284e1`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
