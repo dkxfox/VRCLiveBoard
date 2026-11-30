@@ -51,7 +51,7 @@
 - 运镜已不走插件 API；Cue 与运镜仍是近似同步，不是采样级锁定。
 - 麦克风降噪只有一个门限开关；没有 light/standard/strong、RNNoise、高通、压缩。
 - 只有 1 个自定义通道；计划里的 自定义 2 / 8 通道、“添加通道”未做。
-- Cue 没有 `at` 时间戳排程、loop、actions/channel 映射。
+- Cue 没有 `at` 时间戳排程、loop、actions/channel 映射；CueEngine 独立回退模式的监听开关仍非实时。
 - 文件选择器只在桌面 Electron 可用；Lite/Node 环境仍可手输路径。
 - 端到端 <100ms 未正式达标；CABLE 往返约 100–126ms，VRChat 内端到端未重新验收。
 - 旧 virtual-mixer 插件未退役；正式打包、插件市场包、安全审计未做。
@@ -59,7 +59,7 @@
 
 ## 4. 下次优先做
 
-1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Live Cue duck 已补，预设改为 `src/audio/mixer/presets.json`。
+1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Cue 监听/duck/讲话闪避已实时；预设改为 `src/audio/mixer/presets.json`。
 2. ~~运镜内部化~~（2026-11-30 已完成 Cue 使用的扫描/Import/Play；精确锁相仍待评估）。
 3. 降噪完整挡位 + 高通 + mic 压缩 + 预设完善。
 4. 自定义 2 / 多通道与“添加通道”。

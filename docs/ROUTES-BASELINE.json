@@ -541,6 +541,12 @@
       "p": "/api/mixer/camera/stop",
       "level": 0,
       "note": "主程序运镜停止: OSC /dolly/Play false"
+    },
+    {
+      "m": "POST",
+      "p": "/api/mixer/cue/flags",
+      "level": 0,
+      "note": "Cue 播放中切换监听/麦克风回避; manager 写 cue control, LiveEngine 100ms 生效"
     }
   ]
 }

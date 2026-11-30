@@ -619,6 +619,13 @@ function effPluginSec() {
       mixer.cue(args).then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 400, { ok: false, error: String(e.message || e) }); });
     });
   });
+  on('POST', '/api/mixer/cue/flags', function (req, res, url) {
+    if (needMixer(res)) return;
+    readBody(req, function (b) {
+      try { var body = JSON.parse(b || '{}'); return json(res, 200, mixer.setCueFlags(body)); }
+      catch (e) { return json(res, 400, { ok: false, error: String(e.message || e) }); }
+    });
+  });
   on('POST', '/api/mixer/cue/gain', function (req, res, url) {
     if (needMixer(res)) return;
     readBody(req, function (b) {

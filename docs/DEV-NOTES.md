@@ -1051,6 +1051,13 @@
 - 页面 Cue区新增“讲话闪避”总开关, `cueDuck`/`duckEnabled` 均从配置回填并保存; 预设不再硬编码在 manager。
 - 预设迁到 `src/audio/mixer/presets.json`(可编辑): music / radio / sing; radio 同时打开 `cueDuck`; manager 启动读取; 格式/字段见文件 note。
 - 实测: radio 预设返回 `duckEnabled=true,cueDuck=true`; live cue 命令文件含 `duck=1`; engine 编译通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `3d6559f`。
+## 441. 按钮实时性审计 + Cue 监听/回避开关实时化(2026-11-30)
+- 用户反馈 Cue 监听按钮不实时; 审计发现 Cue 监听/麦克风回避只在起播时读取, live 模式无法切换; 讲话闪避总开关也只存配置, 没进 control。
+- 修复: `live-cue-control.txt` 增加 `monitor`/`duck`; CueHost 每 100ms 更新当前 Cue; 新增 `/api/mixer/cue/flags`; UI Cue 监听/回避 checkbox onchange 即写。
+- `duckEnabled` 加入主 control 文件/setChannel; 页面“讲话闪避”checkbox 走实时 channel API; 预设 setConfig 时同步写主 control 和当前 Cue flags。
+- 预设参数已迁 `src/audio/mixer/presets.json`; radio 预设 cueDuck=true; 页面 collect 不再写死 duckEnabled。
+- 实测: 启动 live Cue 后 setCueFlags monitor/duck 控制文件从 0/0 变 1/1; setChannel duckEnabled=false 主 control 同步; 全量 gates 待收口。
+- 审计: M/S/监听/送线/降噪/主增益/主M/Cue音量/Cue监听/Cue回避/讲话闪避/布局为实时; 设备下拉/每行Cue增益/运镜设备仍是起播/保存生效; CueEngine 独立回退模式的监听开关仍非实时。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1154,5 +1161,6 @@
 | 438 | 2026-11-30 | Cue 与 LiveEngine 同一输出回调 |
 | 439 | 2026-11-30 | Cue 运镜内部化 |
 | 440 | 2026-11-30 | Cue 麦克风回避修复 + 预设配置文件化 |
+| 441 | 2026-11-30 | 按钮实时性审计 + Cue 监听/回避开关实时化 |
 
 <!-- DEV-NOTES-INDEX:END -->

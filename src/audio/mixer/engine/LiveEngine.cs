@@ -53,8 +53,8 @@ internal static class LiveEngine
         control.customSend = B(json, "customSend", true);
         control.masterMuted = B(json, "masterMuted", false);
         control.masterGain = (float)N(json, "masterGain", 1.0);
+        control.duckEnabled = B(json, "duckEnabled", true);
         string controlPath = S(json, "control");
-        bool duckEnabled = B(json, "duckEnabled", true);
         double depthDb = N(json, "duckDepthDb", -15.0);
         double thresholdDb = N(json, "duckThresholdDb", -35.0);
         double attackMs = N(json, "duckAttackMs", 45.0);
@@ -221,7 +221,7 @@ internal static class LiveEngine
                         float ducked = music;
                         float micForDuck = (micMuted || (anySolo && !micSolo)) ? 0f : micMono;
                         micDuckF[i] = micForDuck;
-                        if (duckEnabled) ducked = duck.Process(music, micForDuck, out gain);
+                        if (control.duckEnabled) ducked = duck.Process(music, micForDuck, out gain);
                         lastGain = gain;
                         float mixed = masterMuted ? 0f : (ducked + (micSend ? micOut : 0f) * (float)micGain);
                         mixed = (float)(mixed * masterGain);
@@ -340,7 +340,7 @@ internal static class LiveEngine
     }
     private sealed class LiveControl
     {
-        public volatile bool systemMuted, micMuted, customMuted, systemSolo, micSolo, customSolo, monitorSystem, monitorMic, monitorCustom, monitorMaster, micDenoise, systemSend, micSend, customSend, masterMuted;
+        public volatile bool systemMuted, micMuted, customMuted, systemSolo, micSolo, customSolo, monitorSystem, monitorMic, monitorCustom, monitorMaster, micDenoise, systemSend, micSend, customSend, masterMuted, duckEnabled;
         public volatile float masterGain = 1f;
         public void Load(string path)
         {
@@ -363,6 +363,7 @@ internal static class LiveEngine
                 customSend = B(s, "customSend", true);
                 masterMuted = B(s, "masterMuted", false);
                 masterGain = (float)N(s, "masterGain", 1.0);
+                duckEnabled = B(s, "duckEnabled", true);
             }
             catch { }
         }
@@ -482,13 +483,19 @@ internal static class LiveEngine
             {
                 if (!string.IsNullOrEmpty(controlPath) && File.Exists(controlPath))
                 {
-                    string line = File.ReadAllText(controlPath, Encoding.UTF8);
-                    int eq = line.IndexOf('=');
-                    double g;
-                    if (eq > 0 && double.TryParse(line.Substring(eq + 1).Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g))
+                    var lines = File.ReadAllLines(controlPath, Encoding.UTF8);
+                    var c = Current;
+                    if (c != null)
                     {
-                        var c = Current;
-                        if (c != null) c.Gain = Math.Max(0.0, Math.Min(2.0, g));
+                        foreach (var line in lines)
+                        {
+                            int eq = line.IndexOf('=');
+                            if (eq <= 0) continue;
+                            string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1).Trim();
+                            if (k == "gain") { double g; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g)) c.Gain = Math.Max(0.0, Math.Min(2.0, g)); }
+                            else if (k == "monitor") c.Monitor = v == "1";
+                            else if (k == "duck") c.DuckEnabled = v == "1";
+                        }
                     }
                 }
             }

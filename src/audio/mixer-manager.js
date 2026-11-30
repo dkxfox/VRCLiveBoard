@@ -76,6 +76,8 @@ class MixerManager {
     this.cueChild = null;
     this.cueInfo = null;
     this.presets = this._loadPresets();
+    this.liveCueMonitor = false;
+    this.liveCueDuck = false;
     fs.mkdirSync(DATA_DIR, { recursive: true });
     if (!this.config.mixer || typeof this.config.mixer !== 'object') this.config.mixer = {};
     this._normalize();
@@ -130,21 +132,40 @@ class MixerManager {
     this._normalize();
     this.saveConfig();
     this._writeControl();
+    try { if (this._isLive() && this.cueInfo && this.cueInfo.live) { this.liveCueMonitor = !!this.config.mixer.cueMonitor; this.liveCueDuck = !!this.config.mixer.cueDuck; this._writeCueControl(); } } catch (e) {}
     return this.getConfig();
   }
 
   _control() {
     var c = this.getConfig();
-    return { systemMuted: c.systemMuted, micMuted: c.micMuted, customMuted: c.customMuted, systemSolo: c.systemSolo, micSolo: c.micSolo, customSolo: c.customSolo, monitorSystem: c.monitorSystem, monitorMic: c.monitorMic, monitorCustom: c.monitorCustom, monitorMaster: c.monitorMaster, micDenoise: c.micDenoise, systemSend: c.systemSend, micSend: c.micSend, customSend: c.customSend, masterMuted: c.masterMuted, masterGain: c.masterGain };
+    return { systemMuted: c.systemMuted, micMuted: c.micMuted, customMuted: c.customMuted, systemSolo: c.systemSolo, micSolo: c.micSolo, customSolo: c.customSolo, monitorSystem: c.monitorSystem, monitorMic: c.monitorMic, monitorCustom: c.monitorCustom, monitorMaster: c.monitorMaster, micDenoise: c.micDenoise, duckEnabled: c.duckEnabled, systemSend: c.systemSend, micSend: c.micSend, customSend: c.customSend, masterMuted: c.masterMuted, masterGain: c.masterGain };
   }
 
   _writeControl() {
     try { if (this.liveChild) fs.writeFileSync(controlPath(), JSON.stringify(this._control()), 'utf8'); } catch (e) {}
   }
 
+  _writeCueControl() {
+    if (!(this._isLive() && this.cueInfo && this.cueInfo.live)) return;
+    try {
+      var c = this.getConfig();
+      fs.writeFileSync(liveCueControlPath(), 'gain=' + String(c.cueGain) + '\nmonitor=' + (this.liveCueMonitor ? '1' : '0') + '\nduck=' + (this.liveCueDuck ? '1' : '0'), 'utf8');
+    } catch (e) {}
+  }
+
+  setCueFlags(flags) {
+    flags = flags || {};
+    var c = this.config.mixer;
+    if (flags.monitor !== undefined) { if (flags.monitor && !c.monitorOutputDevice) throw new Error('NO_MONITOR_DEVICE'); c.cueMonitor = !!flags.monitor; this.liveCueMonitor = !!flags.monitor; }
+    if (flags.duck !== undefined) { c.cueDuck = !!flags.duck; this.liveCueDuck = !!flags.duck; }
+    this.saveConfig();
+    this._writeCueControl();
+    return { ok: true, cueMonitor: c.cueMonitor, cueDuck: c.cueDuck };
+  }
+
   setChannel(patch) {
     if (!patch || typeof patch !== 'object') return this.getConfig();
-    var keys = ['systemMuted','micMuted','customMuted','systemSolo','micSolo','customSolo','monitorSystem','monitorMic','monitorCustom','monitorMaster','micDenoise','systemSend','micSend','customSend','masterMuted','masterGain'];
+    var keys = ['systemMuted','micMuted','customMuted','systemSolo','micSolo','customSolo','monitorSystem','monitorMic','monitorCustom','monitorMaster','micDenoise','systemSend','micSend','customSend','masterMuted','masterGain','duckEnabled'];
     var out = {};
     keys.forEach(function (k) { if (patch[k] !== undefined) out[k] = (k === 'masterGain') ? (clamp(patch[k], 0, 2) === null ? 1 : clamp(patch[k], 0, 2)) : !!patch[k]; });
     if (Object.keys(out).length) this.setConfig(out);
@@ -166,7 +187,7 @@ class MixerManager {
     this.config.mixer.cueGain = g;
     this.saveConfig();
     try {
-      if (this._isLive() && this.cueInfo && this.cueInfo.live) fs.writeFileSync(liveCueControlPath(), 'gain=' + g, 'utf8');
+      if (this._isLive() && this.cueInfo && this.cueInfo.live) this._writeCueControl();
       else if (this.cueChild) fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: g }), 'utf8');
     } catch (e) {}
     return { ok: true, gain: g };
@@ -230,6 +251,8 @@ class MixerManager {
     fs.writeFileSync(controlPath(), JSON.stringify(this._control()), 'utf8');
     try { fs.rmSync(liveCueCommandPath(), { force: true }); fs.rmSync(liveCueStatusPath(), { force: true }); fs.rmSync(liveCueControlPath(), { force: true }); } catch (e) {}
     this.cueInfo = null;
+    this.liveCueMonitor = false;
+    this.liveCueDuck = false;
     var child = spawn(ENGINE, ['--run', cfgPath], { windowsHide: true, stdio: 'ignore' });
     this.liveChild = child;
     var self = this;
@@ -245,6 +268,8 @@ class MixerManager {
     try { if (this.liveChild && this.cueInfo && this.cueInfo.live) this._writeLiveCue('stop'); } catch (e) {}
     if (this.liveChild) { try { this.liveChild.kill(); } catch (e) {} this.liveChild = null; }
     this.cueInfo = null;
+    this.liveCueMonitor = false;
+    this.liveCueDuck = false;
     var c = this.getConfig(); c.enabled = false; this.saveConfig();
     return { ok: true, running: false };
   }
@@ -262,6 +287,8 @@ class MixerManager {
   _writeLiveCue(action, files, leadMs, gain, monitor, duck) {
     var lines = ['id=' + Date.now(), 'action=' + action];
     if (action === 'start') {
+      this.liveCueMonitor = !!monitor;
+      this.liveCueDuck = !!duck;
       lines.push('lead=' + String(leadMs));
       lines.push('gain=' + String(gain));
       lines.push('monitor=' + (monitor ? '1' : '0'));
@@ -269,7 +296,7 @@ class MixerManager {
       files.forEach(function (f) {
         lines.push('file=' + Buffer.from(f.path, 'utf8').toString('base64') + '|' + String(f.gainDb || 0));
       });
-      try { fs.writeFileSync(liveCueControlPath(), 'gain=' + String(gain), 'utf8'); } catch (e) {}
+      try { fs.writeFileSync(liveCueControlPath(), 'gain=' + String(gain) + '\nmonitor=' + (monitor ? '1' : '0') + '\nduck=' + (duck ? '1' : '0'), 'utf8'); } catch (e) {}
     }
     fs.writeFileSync(liveCueCommandPath(), lines.join('\n'), 'utf8');
   }
