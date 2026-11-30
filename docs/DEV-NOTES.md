@@ -1058,6 +1058,7 @@
 - 预设参数已迁 `src/audio/mixer/presets.json`; radio 预设 cueDuck=true; 页面 collect 不再写死 duckEnabled。
 - 实测: 启动 live Cue 后 setCueFlags monitor/duck 控制文件从 0/0 变 1/1; setChannel duckEnabled=false 主 control 同步; 全量 gates 待收口。
 - 审计: M/S/监听/送线/降噪/主增益/主M/Cue音量/Cue监听/Cue回避/讲话闪避/布局为实时; 设备下拉/每行Cue增益/运镜设备仍是起播/保存生效; CueEngine 独立回退模式的监听开关仍非实时。
+- 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `9f7619e`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
