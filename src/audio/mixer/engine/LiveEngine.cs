@@ -219,7 +219,7 @@ internal static class LiveEngine
                         if (Math.Abs(micOut) > micPeak) micPeak = Math.Abs(micOut);
                         float gain = 1f;
                         float ducked = music;
-                        float micForDuck = (micMuted || (anySolo && !micSolo)) ? 0f : micMono;
+                        float micForDuck = (!micSend || micMuted || (anySolo && !micSolo)) ? 0f : micMono;
                         micDuckF[i] = micForDuck;
                         if (control.duckEnabled) ducked = duck.Process(music, micForDuck, out gain);
                         lastGain = gain;

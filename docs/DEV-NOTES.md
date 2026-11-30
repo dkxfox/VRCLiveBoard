@@ -1065,6 +1065,12 @@
 - 修复: CueHost 新增 ApplyCueControl(), 每次 100ms Poll 先应用 control; `monitor`/`duck`/`gain` 实时; 状态 JSON 回显 monitor/duck 便于验证; 主 control 的 duckEnabled 也实时。
 - Cue UI 重做: 两个独立 Cue 文件卡(标题/路径/选择/清空/行增益) + 下方控制卡(lead/运镜/监听/回避/音量/进度/电平/传输按钮), 与通道卡同一视觉体系。
 - 验证: live cue 起播 monitor=false/duck=false, 调 setCueFlags 后 status 变为 monitor=true/duck=true; 引擎编译; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `5380355`。
+## 443. Cue 回避跟随麦克风通道“跳线”状态(2026-11-30)
+- 用户确认语义: 麦克风通道未送跳线(仅监听/静音)时, Cue 不应因麦克风电平而回避。
+- LiveEngine 的 `micForDuck` 增加 `!micSend` 条件; Live 讲话闪避与 Cue duck 共用该侧链, 因此 mic 监听但未送 CUE/CABLE 时不再触发。
+- Mute/Solo 已有条件保留; micSend 的实时 control 切换会立即影响后续 Cue/音乐闪避。
+- 说明: CueEngine 独立回退模式没有“麦克风通道送线”概念, 仍按独立 mic 侧链回避; LiveEngine 同回调模式按通道送线判定。
+- 验证: 主引擎编译通过; 需要人工听感确认“mic 跳线关→Cue 不被压, 开→说话压 Cue”。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1170,5 +1176,6 @@
 | 440 | 2026-11-30 | Cue 麦克风回避修复 + 预设配置文件化 |
 | 441 | 2026-11-30 | 按钮实时性审计 + Cue 监听/回避开关实时化 |
 | 442 | 2026-11-30 | Cue 卡片重做 + 开关只生效一次的根因 |
+| 443 | 2026-11-30 | Cue 回避跟随麦克风通道“跳线”状态 |
 
 <!-- DEV-NOTES-INDEX:END -->
