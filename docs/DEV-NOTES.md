@@ -1064,7 +1064,7 @@
 - 根因: CueHost.Poll 在命令 id 未变化时直接 return, 后面的 cue-control 读取永远不执行; 监听/duck 只在起播加载时采用一次, 之后切换无效。
 - 修复: CueHost 新增 ApplyCueControl(), 每次 100ms Poll 先应用 control; `monitor`/`duck`/`gain` 实时; 状态 JSON 回显 monitor/duck 便于验证; 主 control 的 duckEnabled 也实时。
 - Cue UI 重做: 两个独立 Cue 文件卡(标题/路径/选择/清空/行增益) + 下方控制卡(lead/运镜/监听/回避/音量/进度/电平/传输按钮), 与通道卡同一视觉体系。
-- 验证: live cue 起播 monitor=false/duck=false, 调 setCueFlags 后 status 变为 monitor=true/duck=true; 引擎编译; 全量 gates 待收口。
+- 验证: live cue 起播 monitor=false/duck=false, 调 setCueFlags 后 status 变为 monitor=true/duck=true; 引擎编译; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `5380355`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
