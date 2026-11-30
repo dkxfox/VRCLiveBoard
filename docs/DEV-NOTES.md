@@ -1070,7 +1070,7 @@
 - LiveEngine 的 `micForDuck` 增加 `!micSend` 条件; Live 讲话闪避与 Cue duck 共用该侧链, 因此 mic 监听但未送 CUE/CABLE 时不再触发。
 - Mute/Solo 已有条件保留; micSend 的实时 control 切换会立即影响后续 Cue/音乐闪避。
 - 说明: CueEngine 独立回退模式没有“麦克风通道送线”概念, 仍按独立 mic 侧链回避; LiveEngine 同回调模式按通道送线判定。
-- 验证: 主引擎编译通过; 需要人工听感确认“mic 跳线关→Cue 不被压, 开→说话压 Cue”。
+- 验证: 主引擎编译通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `9a561eb`。需要人工听感确认“mic 跳线关→Cue 不被压, 开→说话压 Cue”。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
