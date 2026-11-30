@@ -1094,7 +1094,7 @@
 - 预载: camera-path 卡片新增“跟随混音台 Cue” + “同步预设”; 选择后在后台 `Import(noPlay)` 预导入, Cue 起播时只发 Play, 避免导入延迟。
 - 配置: manifest 增加 `cueSyncEnabled`/`cueSyncPreset`; 插件版本 0.4.1→0.5.0; 混音台仍保留 `cameraSync` 信号开关。
 - 联动前提: ① 混音台 Cue 勾选“运镜同步”; ② 相机插件勾选“跟随混音台 Cue”并选同步预设; ③ 相机插件需在插件菜单显示(实验插件开关)且已授权。
-- 验证: camera-path `cueSyncSet` 预导入返回 ready=true, `cueSyncGet` 回读一致; 插件语法/路由/i18n 检查通过; 全量 gates 待收口。
+- 验证: camera-path `cueSyncSet` 预导入返回 ready=true, `cueSyncGet` 回读一致; 插件语法/路由/i18n 检查通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `e8c0bbf`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
