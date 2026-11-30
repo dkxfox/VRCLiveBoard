@@ -1045,6 +1045,12 @@
 - 验证: 列表实际扫描到 9 个预设; 12 点预设自动拆 2 段, import/play/stop 均返回 ok; 页面已无 `plugCall(camera-path)` 调用。
 - camera-path 插件仍保留供相机控制台/其它功能, 但混音台 Cue 不再依赖它。
 - 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `969ea3c`。
+## 440. Cue 麦克风回避修复 + 预设配置文件化(2026-11-30)
+- 根因: LiveEngine 同回调分支只传 `monitor/gain` 未传 `duck`, Cue 的麦克风回避在 live 模式完全没生效; 另 `collect()` 把 `duckEnabled` 写死 true、未保存 `cueDuck`, 预设应用后保存会被顶回。
+- 修复: manager live cue 命令新增 `duck=1`; LiveEngine 为 Cue 建左右 Ducker, 用 mic 侧链(尊重 mute/solo)处理 cue, 再叠加 master; CueEngine 回退路径保持原 duck。
+- 页面 Cue区新增“讲话闪避”总开关, `cueDuck`/`duckEnabled` 均从配置回填并保存; 预设不再硬编码在 manager。
+- 预设迁到 `src/audio/mixer/presets.json`(可编辑): music / radio / sing; radio 同时打开 `cueDuck`; manager 启动读取; 格式/字段见文件 note。
+- 实测: radio 预设返回 `duckEnabled=true,cueDuck=true`; live cue 命令文件含 `duck=1`; engine 编译通过。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1147,5 +1153,6 @@
 | 437 | 2026-11-28 | 进度存档 |
 | 438 | 2026-11-30 | Cue 与 LiveEngine 同一输出回调 |
 | 439 | 2026-11-30 | Cue 运镜内部化 |
+| 440 | 2026-11-30 | Cue 麦克风回避修复 + 预设配置文件化 |
 
 <!-- DEV-NOTES-INDEX:END -->

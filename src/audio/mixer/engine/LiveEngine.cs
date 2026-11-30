@@ -126,6 +126,9 @@ internal static class LiveEngine
 
                 var micGate = new NoiseGate(Rate, -45.0, 30.0, 3.0, 120.0);
                 var duck = new Ducker(Rate);
+                var cueDuckL = new Ducker(Rate);
+                var cueDuckR = new Ducker(Rate);
+                foreach (var cd in new[] { cueDuckL, cueDuckR }) { cd.ThresholdDb = thresholdDb; cd.DepthDb = depthDb; cd.AttackMs = attackMs; cd.ReleaseMs = releaseMs; cd.HoldMs = holdMs; cd.LookaheadMs = lookaheadMs; cd.SidechainHpfHz = hpfHz; }
                 duck.ThresholdDb = thresholdDb;
                 duck.DepthDb = depthDb;
                 duck.AttackMs = attackMs;
@@ -144,6 +147,7 @@ internal static class LiveEngine
                 var monF = new float[sysF.Length];
                 var cueF = new float[sysF.Length];
                 var cueTmp = new float[sysF.Length];
+                var micDuckF = new float[sysF.Length / Channels];
                 var outBytes = new byte[sysF.Length * sizeof(float)];
                 var monBytes = new byte[sysF.Length * sizeof(float)];
                 var sw = Stopwatch.StartNew();
@@ -216,6 +220,7 @@ internal static class LiveEngine
                         float gain = 1f;
                         float ducked = music;
                         float micForDuck = (micMuted || (anySolo && !micSolo)) ? 0f : micMono;
+                        micDuckF[i] = micForDuck;
                         if (duckEnabled) ducked = duck.Process(music, micForDuck, out gain);
                         lastGain = gain;
                         float mixed = masterMuted ? 0f : (ducked + (micSend ? micOut : 0f) * (float)micGain);
@@ -233,7 +238,14 @@ internal static class LiveEngine
                     {
                         for (int i = 0; i < cueF.Length; i++)
                         {
-                            float cv = (float)(cueF[i] * cue.Gain);
+                            float raw = cueF[i];
+                            if (cue.DuckEnabled)
+                            {
+                                float dg;
+                                if ((i & 1) == 0) raw = cueDuckL.Process(raw, micDuckF[i / 2], out dg);
+                                else raw = cueDuckR.Process(raw, micDuckF[i / 2], out dg);
+                            }
+                            float cv = (float)(raw * cue.Gain);
                             if (masterMuted) cv = 0f; else cv = (float)(cv * masterGain);
                             outF[i] += cv;
                             if (outF[i] > 1f) outF[i] = 1f; else if (outF[i] < -1f) outF[i] = -1f;
@@ -374,6 +386,7 @@ internal static class LiveEngine
         public int LeadFrames = 0;
         public double Gain = 1.0;
         public bool Monitor = false;
+        public bool DuckEnabled = false;
         public string Files = "";
         public long StartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         public double Peak = 0;
@@ -428,15 +441,17 @@ internal static class LiveEngine
                 error = "";
                 try
                 {
-                    int leadMs = 0; double gain = 1; bool monitor = false;
+                    int leadMs = 0; double gain = 1; bool monitor = false; bool duck = false;
                     string tmp;
                     if (map.TryGetValue("lead", out tmp)) int.TryParse(tmp, out leadMs);
                     if (map.TryGetValue("gain", out tmp)) double.TryParse(tmp, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out gain);
                     if (map.TryGetValue("monitor", out tmp)) monitor = tmp == "1";
+                    if (map.TryGetValue("duck", out tmp)) duck = tmp == "1";
                     var cue = new LiveCue();
                     cue.LeadFrames = Math.Max(0, Math.Min(5000, leadMs)) * Rate / 1000;
                     cue.Gain = Math.Max(0.0, Math.Min(2.0, gain));
                     cue.Monitor = monitor;
+                    cue.DuckEnabled = duck;
                     long maxMs = 0;
                     var names = new System.Collections.Generic.List<string>();
                     foreach (var fl in fileLines)

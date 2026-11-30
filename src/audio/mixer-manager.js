@@ -7,6 +7,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 
 const ENGINE = path.join(__dirname, 'mixer', 'engine', 'VirtualMixerEngine.exe');
+const PRESETS_FILE = path.join(__dirname, 'mixer', 'presets.json');
 const DATA_DIR = path.join(os.tmpdir(), 'vrcliveboard-mixer');
 
 const DEFAULTS = {
@@ -74,9 +75,15 @@ class MixerManager {
     this.liveChild = null;
     this.cueChild = null;
     this.cueInfo = null;
+    this.presets = this._loadPresets();
     fs.mkdirSync(DATA_DIR, { recursive: true });
     if (!this.config.mixer || typeof this.config.mixer !== 'object') this.config.mixer = {};
     this._normalize();
+  }
+
+  _loadPresets() {
+    var fallback = { music: { duckEnabled: false, micDenoise: false, cueDuck: false }, radio: { duckEnabled: true, micDenoise: true, cueDuck: true, duckDepthDb: -15, duckThresholdDb: -35, duckAttackMs: 45, duckReleaseMs: 600, duckHoldMs: 650, duckLookaheadMs: 8, sidechainHpfHz: 120 }, sing: { duckEnabled: false, micDenoise: false, cueDuck: false } };
+    try { var o = JSON.parse(fs.readFileSync(PRESETS_FILE, 'utf8')); return (o && o.presets) || fallback; } catch (e) { return fallback; }
   }
 
   _normalize() {
@@ -145,13 +152,12 @@ class MixerManager {
   }
 
   applyPreset(name) {
-    var presets = {
-      music: { preset: 'music', duckEnabled: false, micDenoise: false },
-      radio: { preset: 'radio', duckEnabled: true, micDenoise: true, duckDepthDb: -15, duckThresholdDb: -35, duckAttackMs: 45, duckReleaseMs: 600, duckHoldMs: 650, duckLookaheadMs: 8, sidechainHpfHz: 120 },
-      sing: { preset: 'sing', duckEnabled: false, micDenoise: false }
-    };
-    if (!presets[name]) throw new Error('BAD_PRESET: ' + name);
-    this.setConfig(presets[name]);
+    var source = this.presets && this.presets[name];
+    if (!source) throw new Error('BAD_PRESET: ' + name);
+    var patch = {};
+    Object.keys(source).forEach(function (k) { patch[k] = source[k]; });
+    patch.preset = name;
+    this.setConfig(patch);
     return { ok: true, preset: name, config: this.getConfig() };
   }
 
@@ -253,12 +259,13 @@ class MixerManager {
 
   _isLive() { return !!(this.liveChild && this.liveChild.exitCode === null); }
 
-  _writeLiveCue(action, files, leadMs, gain, monitor) {
+  _writeLiveCue(action, files, leadMs, gain, monitor, duck) {
     var lines = ['id=' + Date.now(), 'action=' + action];
     if (action === 'start') {
       lines.push('lead=' + String(leadMs));
       lines.push('gain=' + String(gain));
       lines.push('monitor=' + (monitor ? '1' : '0'));
+      lines.push('duck=' + (duck ? '1' : '0'));
       files.forEach(function (f) {
         lines.push('file=' + Buffer.from(f.path, 'utf8').toString('base64') + '|' + String(f.gainDb || 0));
       });
@@ -276,6 +283,7 @@ class MixerManager {
     var cueGain = args.gain === undefined ? c.cueGain : clamp(args.gain, 0, 2); if (cueGain === null) cueGain = 1;
     var leadMs = args.leadMs === undefined ? c.cueLeadMs : Number(args.leadMs);
     var useCueMonitor = !!(args.monitor || c.cueMonitor);
+    var useCueDuck = !!(args.duck || c.cueDuck);
     if (useCueMonitor && !c.monitorOutputDevice) throw new Error('NO_MONITOR_DEVICE');
     var infoFiles = [];
     files.forEach(function (f) {
@@ -285,7 +293,7 @@ class MixerManager {
       infoFiles.push({ path: p, gainDb: f && typeof f.gainDb === 'number' ? f.gainDb : 0 });
     });
     if (this._isLive()) {
-      this._writeLiveCue('start', infoFiles, leadMs, cueGain, useCueMonitor);
+      this._writeLiveCue('start', infoFiles, leadMs, cueGain, useCueMonitor, useCueDuck);
       this.cueInfo = { live: true, files: infoFiles.map(function (f) { return f.path; }), startedAt: Date.now() };
       return { ok: true, startedAt: this.cueInfo.startedAt, files: this.cueInfo.files, leadMs: leadMs, live: true };
     }
@@ -293,7 +301,7 @@ class MixerManager {
     var status = path.join(DATA_DIR, 'cue-status.json');
     var cargs = ['--cue', c.masterOutputDevice, String(leadMs), status];
     infoFiles.forEach(function (f) { cargs.push(f.path); cargs.push(String(f.gainDb)); });
-    if (args.duck || c.cueDuck) {
+    if (useCueDuck) {
       cargs.push('--duck'); cargs.push(c.micCaptureDevice || '');
       cargs.push(String(c.duckDepthDb)); cargs.push(String(c.duckThresholdDb));
       cargs.push(String(c.duckAttackMs)); cargs.push(String(c.duckReleaseMs));

@@ -1,0 +1,28 @@
+{
+  "version": 1,
+  "note": "混音台预设参数(可编辑). 字段名与 config.mixer 一致; applyPreset 只改这里列出的键.",
+  "presets": {
+    "music": {
+      "duckEnabled": false,
+      "micDenoise": false,
+      "cueDuck": false
+    },
+    "radio": {
+      "duckEnabled": true,
+      "micDenoise": true,
+      "cueDuck": true,
+      "duckDepthDb": -15,
+      "duckThresholdDb": -35,
+      "duckAttackMs": 45,
+      "duckReleaseMs": 600,
+      "duckHoldMs": 650,
+      "duckLookaheadMs": 8,
+      "sidechainHpfHz": 120
+    },
+    "sing": {
+      "duckEnabled": false,
+      "micDenoise": false,
+      "cueDuck": false
+    }
+  }
+}

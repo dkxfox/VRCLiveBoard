@@ -47,7 +47,7 @@
 
 ## 3. 已知限制 / 风险
 
-- Cue 在 LiveEngine 运行时已由 **CueHost 同一输出回调**混音；LiveEngine 未运行才回退独立 CueEngine。
+- Cue 在 LiveEngine 运行时由 **CueHost 同一输出回调**混音；Cue duck 已生效；预设参数由 `src/audio/mixer/presets.json` 提供。
 - 运镜已不走插件 API；Cue 与运镜仍是近似同步，不是采样级锁定。
 - 麦克风降噪只有一个门限开关；没有 light/standard/strong、RNNoise、高通、压缩。
 - 只有 1 个自定义通道；计划里的 自定义 2 / 8 通道、“添加通道”未做。
@@ -59,7 +59,7 @@
 
 ## 4. 下次优先做
 
-1. ~~Cue 与 LiveEngine 同一输出回调~~（2026-11-30 已完成 live 分支；Cue duck live/运行中监听切换仍待补）。
+1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Live Cue duck 已补，预设改为 `src/audio/mixer/presets.json`。
 2. ~~运镜内部化~~（2026-11-30 已完成 Cue 使用的扫描/Import/Play；精确锁相仍待评估）。
 3. 降噪完整挡位 + 高通 + mic 压缩 + 预设完善。
 4. 自定义 2 / 多通道与“添加通道”。
