@@ -1100,7 +1100,7 @@
 - 根因: SMTC 助手把**非播放会话**作为 fallback, 某 Electron/录屏工具的 renderer URL 被当成 song title; media 模板 `>> {song}...` 直接发进聊天框。
 - 修复: `smtc.py` 只接受 playback_status=4(Playing) 会话, 不再 fallback 到暂停/后台会话; 同时过滤 app:/file:/https:/chrome:/electron: 协议和 renderer/index.html/webcontentsid/processGroupNS/screen-record 等技术标题。
 - `src/sources/media.js` 再加一层 usableTitle 防御, 防止旧助手/异常行绕过; 当前媒体源 `lastRaw={}` 时不再发模板。
-- 验证: `py_compile`/`node --check` 通过; 过滤 app:// 为 False, 正常中文标题为 True; 需要重启程序(或重启媒体助手)生效。
+- 验证: `py_compile`/`node --check` 通过; 过滤 app:// 为 False, 正常中文标题为 True; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `a337198`。需要重启程序(或重启媒体助手)生效。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
