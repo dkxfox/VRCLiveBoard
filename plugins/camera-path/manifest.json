@@ -1,7 +1,7 @@
 {
   "id": "camera-path",
   "name": "相机运镜控制",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "author": "VRCLiveBoard 官方",
   "description": "实验功能: VRC+ 运镜预设管理(扫描 CameraPaths、绝对路径导入 /dolly/Import、一键播放/停止、长运镜自动拆分以规避 VRChat >6 关键帧播放崩溃) + 局域网控制台(手机/平板浏览器: 预设/播放/停止/拍照 + 相机推子/开关/模式) + 相机 OSC 控制(推子写后读回确认, 拍照/飞行/镜头参数/图层/UI 图层)。不依赖 VRChat 运镜即可完成拍摄类动作; 相机位姿仍无法用 OSC 指定(已实测)。",
   "api": "2.0.0",
@@ -110,9 +110,21 @@
       "type": "text",
       "default": "",
       "hint": "留空 = 局域网内免口令; 设置后地址需带 ?token=..., 建议设置"
+    },
+    {
+      "key": "cueSyncEnabled",
+      "label": "跟随混音台 Cue",
+      "type": "bool",
+      "default": false,
+      "hint": "启用后由相机插件监听混音台 Cue 起播信号; 需在混音台 Cue 勾选“运镜同步”并选择同步预设"
+    },
+    {
+      "key": "cueSyncPreset",
+      "label": "Cue 同步预设文件",
+      "type": "string",
+      "default": "",
+      "hint": "CameraPaths 下的 .json 文件名; 启用跟随时会预导入, Cue 起播后按 lead 播放"
     }
   ],
-  "changelog": [
-    "0.4.1 新增 playNow API(不重复 Import, 供 virtual-mixer cue 运镜联动); 需重新授权"
-  ]
+  "changelog": "0.5.0: 新增跟随混音台 Cue 的运镜同步(选择同步预设, 预导入; 消费 /api/mixer/cue/status 的 cameraSync/startedAt/leadMs; 需在混音台 Cue 勾选运镜同步)"
 }

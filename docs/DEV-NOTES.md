@@ -1088,6 +1088,13 @@
 - 修复: `.mxpWarn` 改为固定 32px 高度占位, 默认透明/不可见; 只有 `.on` 时显示黄条; 单行 nowrap+ellipsis, 不改变布局。
 - 显示/隐藏改为 class 切换, 不再用 display:none/block; 运行停止/无声音/页面隐藏统一 hideWarn。
 - 验证: app.js 语法/i18n 检查通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `0562137`。
+## 447. 恢复 Cue→运镜同步(由 camera-path 独立消费信号, 2026-11-30)
+- 用户反馈: 混音台 Cue 的“运镜同步”开关无实际效果; 运镜插件本身可正常控制。
+- 方向: 混音台仍只发信号; camera-path 插件新增 Cue 消费: 轮询 `/api/mixer/cue/status`, 当 `cameraSync=true` 且新的 `startedAt` 出现时, 按 `startedAt+leadMs` 调用自己的 `/dolly/Play true`。
+- 预载: camera-path 卡片新增“跟随混音台 Cue” + “同步预设”; 选择后在后台 `Import(noPlay)` 预导入, Cue 起播时只发 Play, 避免导入延迟。
+- 配置: manifest 增加 `cueSyncEnabled`/`cueSyncPreset`; 插件版本 0.4.1→0.5.0; 混音台仍保留 `cameraSync` 信号开关。
+- 联动前提: ① 混音台 Cue 勾选“运镜同步”; ② 相机插件勾选“跟随混音台 Cue”并选同步预设; ③ 相机插件需在插件菜单显示(实验插件开关)且已授权。
+- 验证: camera-path `cueSyncSet` 预导入返回 ready=true, `cueSyncGet` 回读一致; 插件语法/路由/i18n 检查通过; 全量 gates 待收口。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1197,5 +1204,6 @@
 | 444 | 2026-11-30 | 纠正: 运镜不属于混音台, 只保留联动信号 |
 | 445 | 2026-11-30 | Cue 运镜同步开关 + 混音状态高亮/无跳线提示 |
 | 446 | 2026-11-30 | 输出提示条固定占位 |
+| 447 | 2026-11-30 | 恢复 Cue→运镜同步(由 camera-path 独立消费信号, 2026-11-30) |
 
 <!-- DEV-NOTES-INDEX:END -->

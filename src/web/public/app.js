@@ -200,11 +200,18 @@ function plgCameraPath(p, body){
   var msg=document.createElement('span');msg.className='sub';
   row.appendChild(labDelay);row.appendChild(labAuto);row.appendChild(bSave);row.appendChild(bRefresh);row.appendChild(bStop);row.appendChild(bLan);row.appendChild(msg);
   body.appendChild(row);
+  var syncRow=document.createElement('div');syncRow.className='row';syncRow.style.cssText='gap:8px;flex-wrap:wrap;margin:4px 0;align-items:center';
+  var syncLab=document.createElement('label');syncLab.className='sub';syncLab.textContent=tr('cpCueSync')+' ';var syncChk=document.createElement('input');syncChk.type='checkbox';syncLab.appendChild(syncChk);syncRow.appendChild(syncLab);
+  var syncSel=document.createElement('select');syncSel.style.minWidth='240px';var syncNone=document.createElement('option');syncNone.value='';syncNone.textContent=tr('cpCueSyncNone');syncSel.appendChild(syncNone);syncRow.appendChild(syncSel);
+  var syncMsg=document.createElement('span');syncMsg.className='sub';syncRow.appendChild(syncMsg);body.appendChild(syncRow);
   var statusEl=document.createElement('div');statusEl.className='sub';statusEl.style.margin='4px 0';body.appendChild(statusEl);
   var listEl=document.createElement('div');body.appendChild(listEl);
   function setMsg(txt,warn){msg.style.color=warn?'var(--warn)':'';msg.textContent=txt||'';}
   function renderList(presets){
     listEl.innerHTML='';
+    var keepSync=syncSel.value;syncSel.innerHTML='';syncSel.appendChild(syncNone);
+    (presets||[]).forEach(function(it){if(!it||!it.ok)return;var o=document.createElement('option');o.value=it.file;o.textContent=it.file;syncSel.appendChild(o);});
+    if(keepSync){for(var si=0;si<syncSel.options.length;si++){if(syncSel.options[si].value===keepSync){syncSel.selectedIndex=si;break;}}}
     if(!presets||!presets.length){var e=document.createElement('div');e.className='sub';e.textContent=tr('cpNoPresets');listEl.appendChild(e);return;}
     presets.forEach(function(it){
       var r=document.createElement('div');r.className='row';r.style.cssText='gap:8px;align-items:center;margin:4px 0;flex-wrap:wrap';
@@ -231,13 +238,16 @@ function plgCameraPath(p, body){
       else lanTxt+=tr('cpLanOff');
       statusEl.textContent=tr('cpStatus')+(st.playing?tr('cpPlaying'):tr('cpIdle'))+' | '+tr('cpPresetsDir')+(st.presetsDir||'')+(st.camera?' | OSCQuery '+(st.oscQueryPort||''):'')+' | '+lanTxt;
       if(st.settings){if(document.activeElement!==inDelay)inDelay.value=st.settings.delaySec;if(document.activeElement!==inAuto)inAuto.value=st.settings.autoStopSec;}
+      if(st.cueSync){if(document.activeElement!==syncChk)syncChk.checked=!!st.cueSync.enabled;if(document.activeElement!==syncSel&&st.cueSync.preset){for(var si2=0;si2<syncSel.options.length;si2++){if(syncSel.options[si2].value===st.cueSync.preset){syncSel.selectedIndex=si2;break;}}}syncMsg.textContent=st.cueSync.enabled?(st.cueSync.ready?tr('cpCueSyncReady'):(st.cueSync.error||tr('cpCueSyncOff'))):tr('cpCueSyncOff');syncMsg.style.color=st.cueSync.error?'var(--warn)':'';}
     }).catch(function(){});
   }
-  function refreshList(){setMsg('');plugCall('camera-path','listPresets',{}).then(function(j){if(j&&j.ok){renderList(j.presets||[]);}else{setMsg(tr('cpLoadFail')+((j&&j.error)||''),true);}}).catch(function(e){setMsg(tr('cpLoadFail')+e.message,true);});}
+  function refreshList(){setMsg('');plugCall('camera-path','listPresets',{}).then(function(j){if(j&&j.ok){renderList(j.presets||[]);refreshStatus();}else{setMsg(tr('cpLoadFail')+((j&&j.error)||''),true);}}).catch(function(e){setMsg(tr('cpLoadFail')+e.message,true);});}
   bRefresh.onclick=refreshList;
   bLan.onclick=function(){setMsg('...');plugCall('camera-path','lanEnsure',{enable:true}).then(function(j){if(!j||!j.listening){setMsg(tr('cpLanOff')+((j&&j.error)?(' ('+j.error+')'):''),true);refreshStatus();return;}return fetch('/api/plugins/open-url',{method:'POST',body:JSON.stringify({url:j.url})}).then(function(r){return r.json();}).then(function(o){if(o&&o.ok){setMsg(tr('cpLanOpened')+j.url);}else{setMsg(tr('cpSaveFail')+((o&&o.error)||''),true);}refreshStatus();});}).catch(function(e){setMsg(tr('cpSaveFail')+e.message,true);});};
   bStop.onclick=function(){plugCall('camera-path','stop',{}).then(function(j){setMsg(j&&j.ok?tr('cpIdle'):(tr('cpSaveFail')+((j&&j.error)||'')),!(j&&j.ok));refreshStatus();}).catch(function(e){setMsg(tr('cpSaveFail')+e.message,true);});};
-  bSave.onclick=function(){fetch('/api/plugins/config',{method:'POST',body:JSON.stringify({id:p.id,cfg:{delaySec:Number(inDelay.value)||0,autoStopSec:Number(inAuto.value)||0}})}).then(function(r){return r.json();}).then(function(j){setMsg(j&&j.ok!==false?tr('cpSaved'):(tr('cpSaveFail')+((j&&j.error)||'')),!(j&&j.ok!==false));}).catch(function(e){setMsg(tr('cpSaveFail')+e.message,true);});};
+  function applyCueSync(){var cfg={cueSyncEnabled:!!syncChk.checked,cueSyncPreset:String(syncSel.value||'')};syncMsg.textContent='...';fetch('/api/plugins/config',{method:'POST',body:JSON.stringify({id:p.id,cfg:cfg})}).then(function(r){return r.json();}).then(function(){return plugCall('camera-path','cueSyncSet',{enabled:!!syncChk.checked,preset:String(syncSel.value||'')});}).then(function(j){syncMsg.textContent=(j&&j.ok)?(cfg.cueSyncEnabled?(j.ready?tr('cpCueSyncReady'):(j.error||tr('cpCueSyncFail'))):tr('cpCueSyncOff')):(tr('cpCueSyncFail')+((j&&j.error)||''));syncMsg.style.color=(j&&j.ok)?'':'var(--warn)';}).catch(function(e){syncMsg.textContent=tr('cpCueSyncFail')+e.message;syncMsg.style.color='var(--warn)';});}
+  syncChk.onchange=applyCueSync;syncSel.onchange=applyCueSync;
+  bSave.onclick=function(){fetch('/api/plugins/config',{method:'POST',body:JSON.stringify({id:p.id,cfg:{delaySec:Number(inDelay.value)||0,autoStopSec:Number(inAuto.value)||0,cueSyncEnabled:!!syncChk.checked,cueSyncPreset:String(syncSel.value||'')}})}).then(function(r){return r.json();}).then(function(j){setMsg(j&&j.ok!==false?tr('cpSaved'):(tr('cpSaveFail')+((j&&j.error)||'')),!(j&&j.ok!==false));}).catch(function(e){setMsg(tr('cpSaveFail')+e.message,true);});};
   var advBtn=document.createElement('button');advBtn.className='small gray';advBtn.style.margin='6px 0';advBtn.textContent=tr('cpAdv');
   var advBox=document.createElement('div');advBox.style.display='none';body.appendChild(advBtn);body.appendChild(advBox);
   advBtn.onclick=function(){if(advBox.style.display==='none'){advBox.style.display='block';if(!advBox.dataset.done){advBox.dataset.done='1';plgSettingsForm(p,advBox);}}else{advBox.style.display='none';}};

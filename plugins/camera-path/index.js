@@ -25,7 +25,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const VERSION = '0.4.1';
+const VERSION = '0.5.0';
 const DOLLY = {
   play: '/dolly/Play',
   playDelayed: '/dolly/PlayDelayed',
@@ -231,6 +231,7 @@ module.exports = function (ctx) {
   const sock = dgram.createSocket('udp4');
   let sent = 0, failed = 0, lastError = '', playing = false, current = null, lastPlayedAt = 0;
   let timer = null;
+  let cueSyncTimer = null, cueSyncPlayTimer = null, cueSyncLast = '', cueSyncReady = false, cueSyncError = '';
   const state = { camera: null, note: '', oscQueryPort: 0, checked: false };
   // ---------- 局域网控制台(LAN console): 0.0.0.0 监听, 默认关闭, 可选口令 ----------
   let lanServer = null;
@@ -491,6 +492,67 @@ module.exports = function (ctx) {
 
 
   // ========== 局域网控制台 ==========
+  // ---------- 跟随混音台 Cue(独立运镜功能消费混音台信号) ----------
+  function mixerPort() { return Number(process.env.VRCB_CONSOLE_PORT) || 19190; }
+  function ensureCueSyncLoop() {
+    if (cueSyncTimer) return;
+    cueSyncTimer = setInterval(function () {
+      if (!cfg.cueSyncEnabled) return;
+      pollMixerCue().catch(function () {});
+    }, 250);
+  }
+  function stopCueSyncLoop() {
+    if (cueSyncTimer) { clearInterval(cueSyncTimer); cueSyncTimer = null; }
+    if (cueSyncPlayTimer) { clearTimeout(cueSyncPlayTimer); cueSyncPlayTimer = null; }
+    cueSyncLast = '';
+  }
+  async function pollMixerCue() {
+    if (!cfg.cueSyncEnabled) return;
+    const st = await httpGetJson(mixerPort(), '/api/mixer/cue/status');
+    if (!st || !st.ok || !st.running || !st.cameraSync || !st.startedAt) return;
+    const key = String(st.startedAt) + ':' + String(st.leadMs || 0);
+    if (key === cueSyncLast) return;
+    cueSyncLast = key;
+    const file = String(cfg.cueSyncPreset || '').trim();
+    if (!file) { cueSyncError = '未选择 Cue 同步预设'; return; }
+    const target = Number(st.startedAt) + Number(st.leadMs || 0);
+    const delay = Math.max(0, target - Date.now());
+    if (cueSyncPlayTimer) { clearTimeout(cueSyncPlayTimer); cueSyncPlayTimer = null; }
+    cueSyncPlayTimer = setTimeout(async function () {
+      cueSyncPlayTimer = null;
+      if (!cfg.cueSyncEnabled) return;
+      try {
+        if (!current || current.file !== file) {
+          const imp = await playPreset({ file: file, noPlay: true, delaySec: 0 });
+          if (!imp || !imp.ok) { cueSyncError = (imp && imp.error) || '预导入失败'; return; }
+        }
+        const ok = await send(DOLLY.play, [true]);
+        if (ok) { playing = true; cueSyncError = ''; }
+        else cueSyncError = lastError || 'Play 发送失败';
+      } catch (e) { cueSyncError = String(e.message || e); }
+    }, delay);
+  }
+  async function setCueSync(args) {
+    const a = args || {};
+    if (a.enabled !== undefined) cfg.cueSyncEnabled = !!a.enabled;
+    if (a.preset !== undefined) cfg.cueSyncPreset = String(a.preset || '');
+    cueSyncLast = '';
+    cueSyncError = '';
+    cueSyncReady = false;
+    if (!cfg.cueSyncEnabled) { stopCueSyncLoop(); return { ok: true, enabled: false, preset: cfg.cueSyncPreset || '' }; }
+    const file = String(cfg.cueSyncPreset || '').trim();
+    if (file) {
+      const r = await playPreset({ file: file, noPlay: true, delaySec: 0 });
+      cueSyncReady = !!(r && r.ok);
+      if (!cueSyncReady) cueSyncError = (r && r.error) || '预导入失败';
+    }
+    ensureCueSyncLoop();
+    return { ok: cueSyncReady || !file, enabled: true, preset: file, ready: cueSyncReady, error: cueSyncError };
+  }
+  function cueSyncStatus() {
+    return { ok: true, enabled: !!cfg.cueSyncEnabled, preset: cfg.cueSyncPreset || '', ready: !!cueSyncReady, error: cueSyncError || '' };
+  }
+
   function lanCfg() {
     const rawPort = Number(cfg.lanConsolePort);
     const port = (rawPort === 0) ? 0 : (rawPort >= 1024 && rawPort <= 65535 ? rawPort : 19191);
@@ -672,6 +734,7 @@ module.exports = function (ctx) {
       return { ok: true, note: state.note, presets: list.ok ? list.presets.length : 0, lan: lanStatusInfo() };
     },
     dispose: async function () {
+      try { stopCueSyncLoop(); } catch (e) {}
       try { if (camTimer) { clearInterval(camTimer); camTimer = null; } } catch (e) {}
       try { lanStopSafe(); } catch (e) {}
       try { await stopPlayback('dispose'); } catch (e) {}
@@ -691,6 +754,7 @@ module.exports = function (ctx) {
           ok: true, version: VERSION,
           camera: state.camera, note: state.note, oscQueryPort: state.oscQueryPort,
           osc: { host: '127.0.0.1', port: port(), sent: sent, failed: failed, lastError: lastError },
+          cueSync: cueSyncStatus(),
           presetsDir: pathsDir(), presetCount: list.ok ? list.presets.length : 0,
           playing: playing, current: current, dollyPlay: dollyPlay,
           camOnline: !!camState.online, camMode: isFinite(Number(camState.values['/usercamera/Mode'])) ? Number(camState.values['/usercamera/Mode']) : null, camAt: camState.at,
@@ -706,6 +770,8 @@ module.exports = function (ctx) {
         list.presets.forEach(function (p) { p.needsSplit = p.ok && p.maxSegment > lim; p.playable = p.ok; });
         return { ok: true, dir: pathsDir(), maxKeyframesPerSegment: lim, presets: list.presets, lan: lanStatusInfo() };
       },
+      cueSyncGet: async function () { return cueSyncStatus(); },
+      cueSyncSet: async function (args) { return await setCueSync(args || {}); },
       playNow: async function () {
         try {
           const ok = await send(DOLLY.play, [true]);
