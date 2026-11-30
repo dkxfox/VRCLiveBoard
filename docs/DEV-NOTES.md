@@ -1044,6 +1044,7 @@
 - 主 API: `GET /api/mixer/cameras`, `POST /api/mixer/camera/import|play|stop`; 默认目录 `Documents/VRChat/CameraPaths`, OSC 9000; 临时文件仍放 CameraPaths 并 `_vrcliveboard_tmp_` 前缀。
 - 验证: 列表实际扫描到 9 个预设; 12 点预设自动拆 2 段, import/play/stop 均返回 ok; 页面已无 `plugCall(camera-path)` 调用。
 - camera-path 插件仍保留供相机控制台/其它功能, 但混音台 Cue 不再依赖它。
+- 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `969ea3c`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
