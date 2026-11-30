@@ -8,6 +8,13 @@ function createSource(config, logger) {
   let latest = null;
   let latestAt = 0;
   let child = null;
+  function usableTitle(title) {
+    const s = String(title || '').trim();
+    if (!s) return false;
+    if (/^(app|file|https?|chrome|electron):\/\//i.test(s)) return false;
+    if (/renderer\/index\.html|webcontentsid=|processGroupNS=|#\/screen-record/i.test(s)) return false;
+    return true;
+  }
   function startHelper() {
     const script = path.join(__dirname, '..', 'helpers', 'smtc.py');
     const py = resolvePython(path.join(__dirname, '..', '..'));
@@ -23,7 +30,7 @@ function createSource(config, logger) {
           const line = buf.slice(0, idx).trim(); buf = buf.slice(idx + 1);
           if (!line) continue;
           if (line.startsWith('{')) { s.lastRaw = line; }
-          try { const o = JSON.parse(line); latest = (o && o.title) ? o : null; latestAt = Date.now(); s.lastError = null; } catch (e) { /* 非 JSON 行, 忽略 */ }
+          try { const o = JSON.parse(line); latest = (o && o.title && usableTitle(o.title)) ? o : null; latestAt = Date.now(); s.lastError = null; } catch (e) { /* 非 JSON 行, 忽略 */ }
         }
       });
       child.on('error', function (e) { s.helperRunning = false; s.lastError = 'SMTC 助手启动失败(需要 Python 与 winsdk): ' + e.message; });

@@ -1095,6 +1095,12 @@
 - 配置: manifest 增加 `cueSyncEnabled`/`cueSyncPreset`; 插件版本 0.4.1→0.5.0; 混音台仍保留 `cameraSync` 信号开关。
 - 联动前提: ① 混音台 Cue 勾选“运镜同步”; ② 相机插件勾选“跟随混音台 Cue”并选同步预设; ③ 相机插件需在插件菜单显示(实验插件开关)且已授权。
 - 验证: camera-path `cueSyncSet` 预导入返回 ready=true, `cueSyncGet` 回读一致; 插件语法/路由/i18n 检查通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `e8c0bbf`。
+## 448. 聊天框误发 app:// renderer 标题(2026-11-30)
+- 现象: 聊天框收到 `>> app://./renderer/index.html?webcontentsid=43&processGroupNS=createBlankWindow1#/screen-record/result`。
+- 根因: SMTC 助手把**非播放会话**作为 fallback, 某 Electron/录屏工具的 renderer URL 被当成 song title; media 模板 `>> {song}...` 直接发进聊天框。
+- 修复: `smtc.py` 只接受 playback_status=4(Playing) 会话, 不再 fallback 到暂停/后台会话; 同时过滤 app:/file:/https:/chrome:/electron: 协议和 renderer/index.html/webcontentsid/processGroupNS/screen-record 等技术标题。
+- `src/sources/media.js` 再加一层 usableTitle 防御, 防止旧助手/异常行绕过; 当前媒体源 `lastRaw={}` 时不再发模板。
+- 验证: `py_compile`/`node --check` 通过; 过滤 app:// 为 False, 正常中文标题为 True; 需要重启程序(或重启媒体助手)生效。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1205,5 +1211,6 @@
 | 445 | 2026-11-30 | Cue 运镜同步开关 + 混音状态高亮/无跳线提示 |
 | 446 | 2026-11-30 | 输出提示条固定占位 |
 | 447 | 2026-11-30 | 恢复 Cue→运镜同步(由 camera-path 独立消费信号, 2026-11-30) |
+| 448 | 2026-11-30 | 聊天框误发 app:// renderer 标题 |
 
 <!-- DEV-NOTES-INDEX:END -->

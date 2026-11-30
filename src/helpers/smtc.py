@@ -1,4 +1,4 @@
-import asyncio, json, sys, os, ctypes
+import asyncio, json, sys, os, ctypes, re
 try:
     sys.stdout.reconfigure(encoding='utf-8')
 except Exception:
@@ -17,6 +17,22 @@ def parent_alive():
         return ctypes.windll.kernel32.GetLastError() == 5  # 拒绝访问 = 仍存在
     except Exception:
         return True
+
+# 内部 Electron 窗口/URL 不能当歌名: 某些录屏/工具会把 renderer URL 注册成 SMTC 会话,
+# 非播放会话的 fallback 曾把 app://... 发进 VRChat 聊天框(2026-11-30).
+_APP_URL_RE = re.compile(r'^(?:app|file|https?|chrome|electron)://', re.I)
+_TECH_MARKERS = ('renderer/index.html', 'webcontentsid=', 'processgroupns=', '#/screen-record', 'devtools://')
+def usable_title(title):
+    s = (title or '').strip()
+    if not s:
+        return False
+    if _APP_URL_RE.match(s):
+        return False
+    low = s.lower()
+    if any(m in low for m in _TECH_MARKERS):
+        return False
+    return True
+
 from winsdk.windows.media.control import GlobalSystemMediaTransportControlsSessionManager
 
 # SMTC 媒体会话读取(Python winsdk 投影,不依赖 .NET WinRT)
@@ -28,14 +44,13 @@ async def snapshot():
         mgr = await GlobalSystemMediaTransportControlsSessionManager.request_async()
         sessions = mgr.get_sessions()
         playing = None
-        fallback = None
         for s in sessions:
             try:
                 props = await s.try_get_media_properties_async()
             except Exception:
                 continue
             title = (props.title or '').strip()
-            if not title:
+            if not usable_title(title):
                 continue
             status = None
             pos_ms = 0
@@ -55,9 +70,7 @@ async def snapshot():
             }
             if status == 4 and playing is None:  # 4 = Playing
                 playing = item
-            if fallback is None:
-                fallback = item
-        return playing or fallback or {}
+        return playing or {}
     except Exception:
         return {}
 
