@@ -10,7 +10,7 @@
 - 主程序持有引擎：`src/audio/mixer/engine/` + `src/audio/mixer-manager.js`。
 - 主 API：`/api/mixer/status|devices|config|channel|monitor|start|stop|meter|cue|cue/stop|cue/clear|cue/status|cue/gain|preset|pick-file|latency`。
 - Cue 与 Live 已同回调（Live 运行时）; 旧 `plugins/virtual-mixer` 仍保留，但主页面已不依赖它；插件引擎尚未同步 M/S/监听/降噪，**不要再用旧插件操作**。插件退役仍待办。
-- Cue 运镜已内部化：`src/camera/mixer-camera.js` 直接扫描 CameraPaths/OSC Import/Play；camera-path 插件仍保留给相机控制台，但混音台 Cue 不再依赖它。
+- 运镜已从混音台拆出(2026-11-30): 混音台 Cue 只发 `startedAt/leadMs`/DOM 事件; 运镜由独立 camera-path 功能负责。
 
 ## 1. 已完成功能
 
@@ -60,7 +60,7 @@
 ## 4. 下次优先做
 
 1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Cue 监听/duck/讲话闪避已实时，Cue 区卡片已重做；Cue/音乐闪避要求 mic 通道送线开启；预设改为 `src/audio/mixer/presets.json`。
-2. ~~运镜内部化~~（2026-11-30 已完成 Cue 使用的扫描/Import/Play；精确锁相仍待评估）。
+2. ~~运镜内部化~~（纠正: 不属于混音台; 混音台只发联动信号; 独立运镜功能仍待做）。
 3. 降噪完整挡位 + 高通 + mic 压缩 + 预设完善。
 4. 自定义 2 / 多通道与“添加通道”。
 5. Cue `at` 排程 / loop / actions；主 API 二次开发文档。

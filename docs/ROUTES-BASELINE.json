@@ -519,30 +519,6 @@
       "note": "主页面 Cue 文件选择器; 调用 Electron 原生打开对话框, 取消返回 canceled"
     },
     {
-      "m": "GET",
-      "p": "/api/mixer/cameras",
-      "level": 0,
-      "note": "主程序运镜预设列表(扫描 VRChat CameraPaths); 只读"
-    },
-    {
-      "m": "POST",
-      "p": "/api/mixer/camera/import",
-      "level": 0,
-      "note": "主程序运镜导入: 扫描目录文件, >6 关键帧自动拆分, OSC /dolly/Import"
-    },
-    {
-      "m": "POST",
-      "p": "/api/mixer/camera/play",
-      "level": 0,
-      "note": "主程序运镜立即播放: OSC /dolly/Play true"
-    },
-    {
-      "m": "POST",
-      "p": "/api/mixer/camera/stop",
-      "level": 0,
-      "note": "主程序运镜停止: OSC /dolly/Play false"
-    },
-    {
       "m": "POST",
       "p": "/api/mixer/cue/flags",
       "level": 0,

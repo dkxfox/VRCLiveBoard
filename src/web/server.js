@@ -38,8 +38,6 @@ function effPluginSec() {
   let gateFails = []; // 密码门失败时间戳(防爆破节流)
   const pluginManager = opts.pluginManager || null;
   const mixer = opts.mixer || null;
-  let cameraCue = null;
-  try { cameraCue = require('../camera/mixer-camera').create({ config: rootConfig, logger: logger }); } catch (e) { logger.warn('camera cue bridge 初始化失败: ' + e.message); }
   const oscSender = opts.osc || null;
  // 统一退出/重启钩子: 由 src/main.js 负责停服务、杀 python 助手、释放端口后再退出(M-20260911-07)
  const onQuit = opts.onQuit || null;
@@ -580,25 +578,6 @@ function effPluginSec() {
   on('GET', '/api/mixer/meter', function (req, res, url) {
     if (needMixer(res)) return;
     mixer.meter().then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message || e) }); });
-  });
-  on('GET', '/api/mixer/cameras', function (req, res, url) {
-    if (!cameraCue) return json(res, 503, { ok: false, error: 'CAMERA_BRIDGE_NOT_READY' });
-    try { return json(res, 200, cameraCue.listPresets()); } catch (e) { return json(res, 500, { ok: false, error: String(e.message || e) }); }
-  });
-  on('POST', '/api/mixer/camera/import', function (req, res, url) {
-    if (!cameraCue) return json(res, 503, { ok: false, error: 'CAMERA_BRIDGE_NOT_READY' });
-    readBody(req, function (b) {
-      try { var body = JSON.parse(b || '{}'); cameraCue.importPreset(body.file || '').then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message || e) }); }); }
-      catch (e) { json(res, 400, { ok: false, error: String(e.message || e) }); }
-    });
-  });
-  on('POST', '/api/mixer/camera/play', function (req, res, url) {
-    if (!cameraCue) return json(res, 503, { ok: false, error: 'CAMERA_BRIDGE_NOT_READY' });
-    cameraCue.playNow().then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message || e) }); });
-  });
-  on('POST', '/api/mixer/camera/stop', function (req, res, url) {
-    if (!cameraCue) return json(res, 503, { ok: false, error: 'CAMERA_BRIDGE_NOT_READY' });
-    cameraCue.stop().then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message || e) }); });
   });
   on('POST', '/api/mixer/pick-file', function (req, res, url) {
     if (needMixer(res)) return;

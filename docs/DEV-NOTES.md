@@ -1071,6 +1071,12 @@
 - Mute/Solo 已有条件保留; micSend 的实时 control 切换会立即影响后续 Cue/音乐闪避。
 - 说明: CueEngine 独立回退模式没有“麦克风通道送线”概念, 仍按独立 mic 侧链回避; LiveEngine 同回调模式按通道送线判定。
 - 验证: 主引擎编译通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `9a561eb`。需要人工听感确认“mic 跳线关→Cue 不被压, 开→说话压 Cue”。
+## 444. 纠正: 运镜不属于混音台, 只保留联动信号(2026-11-30)
+- 用户指出: 运镜是独立功能; 混音台只负责联动信号, 不应在混音台里选预设/Import/Play。
+- 已撤销混音台内的 camera bridge: 删除 `src/camera/mixer-camera.js`、`/api/mixer/camera*` 路由、Cue 区运镜下拉与 Import/Play 调用; 路由基线 96→93。
+- 混音台保留联动信号: `POST /api/mixer/cue` 返回 `startedAt/leadMs/files`; `GET /api/mixer/cue/status` 同样带 `startedAt/leadMs`; 页面起播派发 `mixer-cue-started` DOM 事件。
+- 运镜仍由独立 camera-path 插件/功能负责; 独立功能可先调用 mixer `cue` 取得 `leadMs` 和起播时刻, 再按自己的时钟启动运镜。
+- 验证: 主页面已无 camera 下拉/API 调用; route 93/93; 语法/i18n 检查通过; 全量 gates 待收口。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1177,5 +1183,6 @@
 | 441 | 2026-11-30 | 按钮实时性审计 + Cue 监听/回避开关实时化 |
 | 442 | 2026-11-30 | Cue 卡片重做 + 开关只生效一次的根因 |
 | 443 | 2026-11-30 | Cue 回避跟随麦克风通道“跳线”状态 |
+| 444 | 2026-11-30 | 纠正: 运镜不属于混音台, 只保留联动信号 |
 
 <!-- DEV-NOTES-INDEX:END -->

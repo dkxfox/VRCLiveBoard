@@ -321,7 +321,7 @@ class MixerManager {
     });
     if (this._isLive()) {
       this._writeLiveCue('start', infoFiles, leadMs, cueGain, useCueMonitor, useCueDuck);
-      this.cueInfo = { live: true, files: infoFiles.map(function (f) { return f.path; }), startedAt: Date.now() };
+      this.cueInfo = { live: true, files: infoFiles.map(function (f) { return f.path; }), startedAt: Date.now(), leadMs: leadMs };
       return { ok: true, startedAt: this.cueInfo.startedAt, files: this.cueInfo.files, leadMs: leadMs, live: true };
     }
     this.stopCue();
@@ -339,7 +339,7 @@ class MixerManager {
     if (useCueMonitor) { cargs.push('--monitor'); cargs.push(c.monitorOutputDevice); }
     try { fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: cueGain }), 'utf8'); } catch (e) {}
     var child = spawn(ENGINE, cargs, { windowsHide: true, stdio: 'ignore' });
-    this.cueChild = child; this.cueInfo = { files: infoFiles.map(function (f) { return f.path; }), startedAt: Date.now() };
+    this.cueChild = child; this.cueInfo = { files: infoFiles.map(function (f) { return f.path; }), startedAt: Date.now(), leadMs: leadMs };
     var self = this;
     child.on('exit', function () { if (self.cueChild === child) self.cueChild = null; });
     await new Promise(function (r) { setTimeout(r, 250); });
@@ -369,12 +369,12 @@ class MixerManager {
     if (this._isLive()) {
       var data = null;
       try { data = JSON.parse(await fs.promises.readFile(liveCueStatusPath(), 'utf8')); } catch (e) {}
-      return { ok: true, running: !!(data && data.running), files: this.cueInfo ? this.cueInfo.files : (data && data.files ? String(data.files).split('|').filter(Boolean) : []), startedAt: this.cueInfo ? this.cueInfo.startedAt : null, data: data, live: true };
+      return { ok: true, running: !!(data && data.running), files: this.cueInfo ? this.cueInfo.files : (data && data.files ? String(data.files).split('|').filter(Boolean) : []), startedAt: this.cueInfo ? this.cueInfo.startedAt : null, leadMs: this.cueInfo ? this.cueInfo.leadMs : null, data: data, live: true };
     }
     var running = !!(this.cueChild && this.cueChild.exitCode === null);
     var data2 = null;
     try { data2 = JSON.parse(await fs.promises.readFile(path.join(DATA_DIR, 'cue-status.json'), 'utf8')); } catch (e) {}
-    return { ok: true, running: running, files: this.cueInfo ? this.cueInfo.files : [], startedAt: this.cueInfo ? this.cueInfo.startedAt : null, data: data2 };
+    return { ok: true, running: running, files: this.cueInfo ? this.cueInfo.files : [], startedAt: this.cueInfo ? this.cueInfo.startedAt : null, leadMs: this.cueInfo ? this.cueInfo.leadMs : null, data: data2 };
   }
 
   async latencyTest() {
