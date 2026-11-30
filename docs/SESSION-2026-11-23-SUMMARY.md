@@ -59,7 +59,7 @@
 
 ## 4. 下次优先做
 
-1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Cue 监听/duck/讲话闪避已实时；预设改为 `src/audio/mixer/presets.json`。
+1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Cue 监听/duck/讲话闪避已实时，Cue 区卡片已重做；预设改为 `src/audio/mixer/presets.json`。
 2. ~~运镜内部化~~（2026-11-30 已完成 Cue 使用的扫描/Import/Play；精确锁相仍待评估）。
 3. 降噪完整挡位 + 高通 + mic 压缩 + 预设完善。
 4. 自定义 2 / 多通道与“添加通道”。

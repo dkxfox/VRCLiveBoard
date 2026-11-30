@@ -1059,6 +1059,12 @@
 - 实测: 启动 live Cue 后 setCueFlags monitor/duck 控制文件从 0/0 变 1/1; setChannel duckEnabled=false 主 control 同步; 全量 gates 待收口。
 - 审计: M/S/监听/送线/降噪/主增益/主M/Cue音量/Cue监听/Cue回避/讲话闪避/布局为实时; 设备下拉/每行Cue增益/运镜设备仍是起播/保存生效; CueEngine 独立回退模式的监听开关仍非实时。
 - 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `9f7619e`。
+## 442. Cue 卡片重做 + 开关只生效一次的根因(2026-11-30)
+- 用户反馈: Cue 监听/麦克风回避只有重启后第一次有效; Cue 区卡片不像通道区。
+- 根因: CueHost.Poll 在命令 id 未变化时直接 return, 后面的 cue-control 读取永远不执行; 监听/duck 只在起播加载时采用一次, 之后切换无效。
+- 修复: CueHost 新增 ApplyCueControl(), 每次 100ms Poll 先应用 control; `monitor`/`duck`/`gain` 实时; 状态 JSON 回显 monitor/duck 便于验证; 主 control 的 duckEnabled 也实时。
+- Cue UI 重做: 两个独立 Cue 文件卡(标题/路径/选择/清空/行增益) + 下方控制卡(lead/运镜/监听/回避/音量/进度/电平/传输按钮), 与通道卡同一视觉体系。
+- 验证: live cue 起播 monitor=false/duck=false, 调 setCueFlags 后 status 变为 monitor=true/duck=true; 引擎编译; 全量 gates 待收口。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1163,5 +1169,6 @@
 | 439 | 2026-11-30 | Cue 运镜内部化 |
 | 440 | 2026-11-30 | Cue 麦克风回避修复 + 预设配置文件化 |
 | 441 | 2026-11-30 | 按钮实时性审计 + Cue 监听/回避开关实时化 |
+| 442 | 2026-11-30 | Cue 卡片重做 + 开关只生效一次的根因 |
 
 <!-- DEV-NOTES-INDEX:END -->

@@ -415,6 +415,7 @@ internal static class LiveEngine
 
         public void Poll()
         {
+            ApplyCueControl();
             try
             {
                 if (string.IsNullOrEmpty(commandPath) || !File.Exists(commandPath)) return;
@@ -502,6 +503,27 @@ internal static class LiveEngine
             catch { }
         }
 
+        private void ApplyCueControl()
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(controlPath) || !File.Exists(controlPath)) return;
+                var lines = File.ReadAllLines(controlPath, Encoding.UTF8);
+                var c = Current;
+                if (c == null) return;
+                foreach (var line in lines)
+                {
+                    int eq = line.IndexOf('=');
+                    if (eq <= 0) continue;
+                    string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1).Trim();
+                    if (k == "gain") { double g; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g)) c.Gain = Math.Max(0.0, Math.Min(2.0, g)); }
+                    else if (k == "monitor") c.Monitor = v == "1";
+                    else if (k == "duck") c.DuckEnabled = v == "1";
+                }
+            }
+            catch { }
+        }
+
         public void WriteStatus(string path)
         {
             if (string.IsNullOrEmpty(path)) return;
@@ -515,7 +537,7 @@ internal static class LiveEngine
             string err = error;
             try
             {
-                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (run ? "true" : "false") + ",\"loading\":" + (loading ? "true" : "false") + ",\"frames\":" + f + ",\"durationMs\":" + (d * 1000L / Rate) + ",\"progress\":" + CaptureTest.F(p) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(c == null ? "" : c.Files) + "\",\"error\":\"" + CaptureTest.J(err) + "\"}");
+                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (run ? "true" : "false") + ",\"loading\":" + (loading ? "true" : "false") + ",\"frames\":" + f + ",\"durationMs\":" + (d * 1000L / Rate) + ",\"progress\":" + CaptureTest.F(p) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(c == null ? "" : c.Files) + "\",\"error\":\"" + CaptureTest.J(err) + "\",\"monitor\":" + ((c != null && c.Monitor) ? "true" : "false") + ",\"duck\":" + ((c != null && c.DuckEnabled) ? "true" : "false") + "}");
             }
             catch { }
         }

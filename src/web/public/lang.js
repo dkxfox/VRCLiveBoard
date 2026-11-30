@@ -143,3 +143,6 @@ advTitle:'Advanced (usually untouched)', portsOsc:'OSC send port:', portsApply:'
 
 // 讲话闪避开关(2026-11-30)
 (function(){var N=JSON.parse("{\"zh-CN\":{\"vmDuckEnable\":\"讲话闪避\"},\"zh-TW\":{\"vmDuckEnable\":\"講話閃避\"},\"en\":{\"vmDuckEnable\":\"Speech ducking\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();
+
+// Cue 行增益标签(2026-11-30)
+(function(){var N=JSON.parse("{\"zh-CN\":{\"vmGain\":\"增益\"},\"zh-TW\":{\"vmGain\":\"增益\"},\"en\":{\"vmGain\":\"Gain\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();
