@@ -1125,6 +1125,11 @@
 - 引擎: masterPeak 改为主输出/Cue 叠加的**预削波**峰值; StatusBox 增加 clips.system/mic/custom/master, 超过 1.0(0dBFS) 置位并在 status 写出; cue 叠加前单独测峰值。
 - UI: 通道卡/主输出卡增加红色 `过载` 标记; status clips 为真时显示并锁存 1.5s; 表量程仍 -20~+3dB, >+3 封顶, 数值/过载分别表达。
 - 验证: 0.6 峰值 tone + cue gain2 + master gain2 -> meter.master=2.3999(>0dB), clips.master=true; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `ac2a8f4`。
+## 453. 修复主输出卡没有过载标记(2026-12-01)
+- 用户反馈: 实测从未看见“过载/OVER”。
+- 根因: 系统/麦克风/自定义卡走 makeCard 有 clip 元素; 主输出卡是单独手写 DOM, 漏加 `data-clip="master"`。引擎的 clips.master 已经为 true, UI 却只更新了 3 个通道。
+- 修复: 主输出卡标题补 `mxpClip` + `data-clip=master`; 4 张卡都可显示; 过载锁存 1.5s→2.5s。
+- 验证: DOM 4 个 data-clip; 主输出 clips.master=true 时 class=mxpClip on; 强制显示截图确认红底过载徽标; 全量 gates 待收口。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1240,5 +1245,6 @@
 | 450 | 2026-12-01 | E9 运镜临时文件清理 |
 | 451 | 2026-12-01 | 主输出监听包含 Cue + 电平表统一 -20~+3dB |
 | 452 | 2026-12-01 | 电平表过载提示(>0dB) + 主表预削波峰值 |
+| 453 | 2026-12-01 | 修复主输出卡没有过载标记 |
 
 <!-- DEV-NOTES-INDEX:END -->
