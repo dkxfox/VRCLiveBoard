@@ -1129,7 +1129,7 @@
 - 用户反馈: 实测从未看见“过载/OVER”。
 - 根因: 系统/麦克风/自定义卡走 makeCard 有 clip 元素; 主输出卡是单独手写 DOM, 漏加 `data-clip="master"`。引擎的 clips.master 已经为 true, UI 却只更新了 3 个通道。
 - 修复: 主输出卡标题补 `mxpClip` + `data-clip=master`; 4 张卡都可显示; 过载锁存 1.5s→2.5s。
-- 验证: DOM 4 个 data-clip; 主输出 clips.master=true 时 class=mxpClip on; 强制显示截图确认红底过载徽标; 全量 gates 待收口。
+- 验证: DOM 4 个 data-clip; 主输出 clips.master=true 时 class=mxpClip on; 强制显示截图确认红底过载徽标; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `2829982`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
