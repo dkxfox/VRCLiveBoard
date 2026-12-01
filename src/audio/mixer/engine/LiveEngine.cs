@@ -53,6 +53,9 @@ internal static class LiveEngine
         control.customSend = B(json, "customSend", true);
         control.masterMuted = B(json, "masterMuted", false);
         control.masterGain = (float)N(json, "masterGain", 1.0);
+        control.micGainDb = (float)micGainDb;
+        control.musicGain = (float)musicGain;
+        control.systemGain = (float)systemGain;
         control.duckEnabled = B(json, "duckEnabled", true);
         string controlPath = S(json, "control");
         double depthDb = N(json, "duckDepthDb", -15.0);
@@ -170,6 +173,9 @@ internal static class LiveEngine
                     bool systemSend = control.systemSend, micSend = control.micSend, customSend = control.customSend;
                     bool masterMuted = control.masterMuted;
                     float masterGain = control.masterGain;
+                    systemGain = control.systemGain;
+                    musicGain = control.musicGain;
+                    micGain = Math.Pow(10.0, control.micGainDb / 20.0);
                     if (sys != null) CaptureTest.ReadSome(sys, sysF, sysF.Length); else Array.Clear(sysF, 0, sysF.Length);
                     CaptureTest.ReadSome(micSp, micF, micF.Length);
                     if (customSp != null) CaptureTest.ReadSome(customSp, customF, customF.Length);
@@ -342,6 +348,7 @@ internal static class LiveEngine
     {
         public volatile bool systemMuted, micMuted, customMuted, systemSolo, micSolo, customSolo, monitorSystem, monitorMic, monitorCustom, monitorMaster, micDenoise, systemSend, micSend, customSend, masterMuted, duckEnabled;
         public volatile float masterGain = 1f;
+        public volatile float micGainDb = 4f, musicGain = 0.72f, systemGain = 1f;
         public void Load(string path)
         {
             try
@@ -363,6 +370,9 @@ internal static class LiveEngine
                 customSend = B(s, "customSend", true);
                 masterMuted = B(s, "masterMuted", false);
                 masterGain = (float)N(s, "masterGain", 1.0);
+                micGainDb = (float)N(s, "micGainDb", 4.0);
+                musicGain = (float)N(s, "musicGain", 0.72);
+                systemGain = (float)N(s, "systemGain", 1.0);
                 duckEnabled = B(s, "duckEnabled", true);
             }
             catch { }
@@ -467,7 +477,7 @@ internal static class LiveEngine
                         try { path = Encoding.UTF8.GetString(Convert.FromBase64String(b64)); } catch { continue; }
                         long dur;
                         var sp = LoadTrack(path, out dur);
-                        cue.Tracks.Add(new LiveCueTrack { Path = path, Provider = sp, Gain = Math.Pow(10.0, gdb / 20.0), DurationMs = dur });
+                        cue.Tracks.Add(new LiveCueTrack { Path = path, Provider = sp, Gain = gdb <= -60.0 ? 0.0 : Math.Pow(10.0, gdb / 20.0), DurationMs = dur });
                         names.Add(path);
                         if (dur > maxMs) maxMs = dur;
                     }
@@ -496,6 +506,7 @@ internal static class LiveEngine
                             if (k == "gain") { double g; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g)) c.Gain = Math.Max(0.0, Math.Min(2.0, g)); }
                             else if (k == "monitor") c.Monitor = v == "1";
                             else if (k == "duck") c.DuckEnabled = v == "1";
+                            else if (k.StartsWith("track")) { int ti; if (int.TryParse(k.Substring(5), out ti) && ti >= 0 && ti < c.Tracks.Count) { double tg; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out tg)) c.Tracks[ti].Gain = tg <= -60.0 ? 0.0 : Math.Pow(10.0, tg / 20.0); } }
                         }
                     }
                 }
@@ -519,6 +530,7 @@ internal static class LiveEngine
                     if (k == "gain") { double g; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g)) c.Gain = Math.Max(0.0, Math.Min(2.0, g)); }
                     else if (k == "monitor") c.Monitor = v == "1";
                     else if (k == "duck") c.DuckEnabled = v == "1";
+                            else if (k.StartsWith("track")) { int ti; if (int.TryParse(k.Substring(5), out ti) && ti >= 0 && ti < c.Tracks.Count) { double tg; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out tg)) c.Tracks[ti].Gain = tg <= -60.0 ? 0.0 : Math.Pow(10.0, tg / 20.0); } }
                 }
             }
             catch { }

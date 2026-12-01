@@ -62,6 +62,8 @@ internal static class CueEngine
     private sealed class CueControl
     {
         public volatile float Gain = 1f;
+        public double[] TrackGains = new double[0];
+        public double TrackGain(int i) { var g = TrackGains; return (i >= 0 && i < g.Length) ? g[i] : double.NaN; }
         public void Load(string path)
         {
             try
@@ -71,6 +73,14 @@ internal static class CueEngine
                 double v;
                 if (m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
                     Gain = (float)Math.Max(0.0, Math.Min(2.0, v));
+                var tm = Regex.Match(s, "\"tracks\"\\s*:\\s*\\[([^\\]]*)\\]");
+                if (tm.Success)
+                {
+                    var parts = tm.Groups[1].Value.Split(',');
+                    var arr = new double[parts.Length];
+                    for (int ti = 0; ti < parts.Length; ti++) double.TryParse(parts[ti].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out arr[ti]);
+                    TrackGains = arr;
+                }
             }
             catch { }
         }
@@ -180,7 +190,7 @@ internal static class CueEngine
         if (sp.WaveFormat.SampleRate != Rate) sp = new WdlResamplingSampleProvider(sp, Rate);
         if (sp.WaveFormat.Channels == 1) sp = new MonoToStereoSampleProvider(sp);
         else if (sp.WaveFormat.Channels > 2) throw new Exception("UNSUPPORTED_CHANNELS: " + path);
-        return new Track { Path = path, Provider = sp, Gain = Math.Pow(10.0, gainDb / 20.0), DurationMs = durationMs };
+        return new Track { Path = path, Provider = sp, Gain = gainDb <= -60.0 ? 0.0 : Math.Pow(10.0, gainDb / 20.0), DurationMs = durationMs };
     }
 
     private static int Play(string outputId, List<Track> tracks, int leadFrames, string statusPath, DuckOptions duckOpt, string monitorId, double cueGain, string controlPath)
@@ -257,9 +267,12 @@ internal static class CueEngine
                     {
                         Array.Clear(mix, 0, mix.Length);
                         bool anyTrack = false;
-                        foreach (var tr in tracks)
+                        for (int ti = 0; ti < tracks.Count; ti++)
                         {
+                            var tr = tracks[ti];
                             if (tr.Done) continue;
+                            double cg = cueControl.TrackGain(ti);
+                            if (!double.IsNaN(cg)) tr.Gain = cg <= -60.0 ? 0.0 : Math.Pow(10.0, cg / 20.0);
                             int got = ReadSome(tr.Provider, tmp, tmp.Length);
                             for (int i = 0; i < got; i++) mix[i] += (float)(tmp[i] * tr.Gain);
                             if (got < tmp.Length) tr.Done = true;

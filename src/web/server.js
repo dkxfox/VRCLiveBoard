@@ -605,6 +605,13 @@ function effPluginSec() {
       catch (e) { return json(res, 400, { ok: false, error: String(e.message || e) }); }
     });
   });
+  on('POST', '/api/mixer/cue/track-gain', function (req, res, url) {
+    if (needMixer(res)) return;
+    readBody(req, function (b) {
+      try { var body = JSON.parse(b || '{}'); return json(res, 200, mixer.setCueTrackGain(body.index, body.gainDb)); }
+      catch (e) { return json(res, 400, { ok: false, error: String(e.message || e) }); }
+    });
+  });
   on('POST', '/api/mixer/cue/gain', function (req, res, url) {
     if (needMixer(res)) return;
     readBody(req, function (b) {

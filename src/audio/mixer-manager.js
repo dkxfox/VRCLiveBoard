@@ -140,7 +140,7 @@ class MixerManager {
 
   _control() {
     var c = this.getConfig();
-    return { systemMuted: c.systemMuted, micMuted: c.micMuted, customMuted: c.customMuted, systemSolo: c.systemSolo, micSolo: c.micSolo, customSolo: c.customSolo, monitorSystem: c.monitorSystem, monitorMic: c.monitorMic, monitorCustom: c.monitorCustom, monitorMaster: c.monitorMaster, micDenoise: c.micDenoise, duckEnabled: c.duckEnabled, systemSend: c.systemSend, micSend: c.micSend, customSend: c.customSend, masterMuted: c.masterMuted, masterGain: c.masterGain };
+    return { systemMuted: c.systemMuted, micMuted: c.micMuted, customMuted: c.customMuted, systemSolo: c.systemSolo, micSolo: c.micSolo, customSolo: c.customSolo, monitorSystem: c.monitorSystem, monitorMic: c.monitorMic, monitorCustom: c.monitorCustom, monitorMaster: c.monitorMaster, micDenoise: c.micDenoise, duckEnabled: c.duckEnabled, micGainDb: c.micGainDb, musicGain: c.musicGain, systemGain: c.systemGain, systemSend: c.systemSend, micSend: c.micSend, customSend: c.customSend, masterMuted: c.masterMuted, masterGain: c.masterGain };
   }
 
   _writeControl() {
@@ -151,7 +151,10 @@ class MixerManager {
     if (!(this._isLive() && this.cueInfo && this.cueInfo.live)) return;
     try {
       var c = this.getConfig();
-      fs.writeFileSync(liveCueControlPath(), 'gain=' + String(c.cueGain) + '\nmonitor=' + (this.liveCueMonitor ? '1' : '0') + '\nduck=' + (this.liveCueDuck ? '1' : '0'), 'utf8');
+      var lines = ['gain=' + String(c.cueGain), 'monitor=' + (this.liveCueMonitor ? '1' : '0'), 'duck=' + (this.liveCueDuck ? '1' : '0')];
+      var gains = (this.cueInfo && this.cueInfo.gains) || [];
+      gains.forEach(function (g, i) { lines.push('track' + i + '=' + String(g)); });
+      fs.writeFileSync(liveCueControlPath(), lines.join('\n'), 'utf8');
     } catch (e) {}
   }
 
@@ -167,9 +170,14 @@ class MixerManager {
 
   setChannel(patch) {
     if (!patch || typeof patch !== 'object') return this.getConfig();
-    var keys = ['systemMuted','micMuted','customMuted','systemSolo','micSolo','customSolo','monitorSystem','monitorMic','monitorCustom','monitorMaster','micDenoise','systemSend','micSend','customSend','masterMuted','masterGain','duckEnabled'];
+    var keys = ['systemMuted','micMuted','customMuted','systemSolo','micSolo','customSolo','monitorSystem','monitorMic','monitorCustom','monitorMaster','micDenoise','systemSend','micSend','customSend','masterMuted','masterGain','duckEnabled','micGainDb','musicGain','systemGain'];
+    var numRanges = { masterGain: [0, 2], micGainDb: [-24, 24], musicGain: [0, 2], systemGain: [0, 2] };
     var out = {};
-    keys.forEach(function (k) { if (patch[k] !== undefined) out[k] = (k === 'masterGain') ? (clamp(patch[k], 0, 2) === null ? 1 : clamp(patch[k], 0, 2)) : !!patch[k]; });
+    keys.forEach(function (k) {
+      if (patch[k] === undefined) return;
+      if (numRanges[k]) { var v = clamp(patch[k], numRanges[k][0], numRanges[k][1]); out[k] = (v === null ? (k === 'masterGain' ? 1 : (k === 'micGainDb' ? 4 : (k === 'musicGain' ? 0.72 : 1))) : v); }
+      else out[k] = !!patch[k];
+    });
     if (Object.keys(out).length) this.setConfig(out);
     return this.getConfig();
   }
@@ -190,9 +198,28 @@ class MixerManager {
     this.saveConfig();
     try {
       if (this._isLive() && this.cueInfo && this.cueInfo.live) this._writeCueControl();
-      else if (this.cueChild) fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: g }), 'utf8');
+      else if (this.cueChild) fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: g, tracks: this.cueInfo && this.cueInfo.gains ? this.cueInfo.gains : [] }), 'utf8');
     } catch (e) {}
     return { ok: true, gain: g };
+  }
+
+  setCueTrackGain(index, gainDb) {
+    var i = Number(index);
+    var g = Math.max(-60, Math.min(12, Number(gainDb)));
+    if (!isFinite(g)) g = 0;
+    if (this._isLive() && this.cueInfo && this.cueInfo.live && Array.isArray(this.cueInfo.gains)) {
+      if (i >= 0 && i < this.cueInfo.gains.length) {
+        this.cueInfo.gains[i] = g;
+        this._writeCueControl();
+        return { ok: true, index: i, gainDb: g, live: true };
+      }
+    }
+    if (this.cueChild && this.cueInfo && Array.isArray(this.cueInfo.gains) && i >= 0 && i < this.cueInfo.gains.length) {
+      this.cueInfo.gains[i] = g;
+      try { fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: this.getConfig().cueGain, tracks: this.cueInfo.gains }), 'utf8'); } catch (e) {}
+      return { ok: true, index: i, gainDb: g, live: false };
+    }
+    return { ok: true, index: i, gainDb: g, live: false, pending: true };
   }
 
   async setMonitor(device) {
@@ -298,7 +325,7 @@ class MixerManager {
       files.forEach(function (f) {
         lines.push('file=' + Buffer.from(f.path, 'utf8').toString('base64') + '|' + String(f.gainDb || 0));
       });
-      try { fs.writeFileSync(liveCueControlPath(), 'gain=' + String(gain) + '\nmonitor=' + (monitor ? '1' : '0') + '\nduck=' + (duck ? '1' : '0'), 'utf8'); } catch (e) {}
+      try { var lines0 = ['gain=' + String(gain), 'monitor=' + (monitor ? '1' : '0'), 'duck=' + (duck ? '1' : '0')]; files.forEach(function (f, i) { lines0.push('track' + i + '=' + String(f.gainDb || 0)); }); fs.writeFileSync(liveCueControlPath(), lines0.join('\n'), 'utf8'); } catch (e) {}
     }
     fs.writeFileSync(liveCueCommandPath(), lines.join('\n'), 'utf8');
   }
@@ -320,11 +347,14 @@ class MixerManager {
       var p = cleanAudioPath(f && f.path || f || '');
       if (!/\.(wav|mp3|flac|aiff?|wma)$/i.test(p)) throw new Error('UNSUPPORTED_FILE: ' + p);
       if (!fs.existsSync(p)) throw new Error('FILE_NOT_FOUND: ' + p);
-      infoFiles.push({ path: p, gainDb: f && typeof f.gainDb === 'number' ? f.gainDb : 0 });
+      var gdb = f && typeof f.gainDb === 'number' ? f.gainDb : 0;
+      if (!isFinite(gdb)) gdb = 0;
+      gdb = Math.max(-60, Math.min(12, gdb));
+      infoFiles.push({ path: p, gainDb: gdb });
     });
     if (this._isLive()) {
       this._writeLiveCue('start', infoFiles, leadMs, cueGain, useCueMonitor, useCueDuck);
-      this.cueInfo = { live: true, files: infoFiles.map(function (f) { return f.path; }), startedAt: Date.now(), leadMs: leadMs, cameraSync: useCueCameraSync };
+      this.cueInfo = { live: true, files: infoFiles.map(function (f) { return f.path; }), gains: infoFiles.map(function (f) { return f.gainDb; }), startedAt: Date.now(), leadMs: leadMs, cameraSync: useCueCameraSync };
       return { ok: true, startedAt: this.cueInfo.startedAt, files: this.cueInfo.files, leadMs: leadMs, cameraSync: useCueCameraSync, live: true };
     }
     this.stopCue();
@@ -340,9 +370,9 @@ class MixerManager {
     cargs.push('--control'); cargs.push(cueControlPath());
     if (cueGain !== 1) { cargs.push('--gain'); cargs.push(String(cueGain)); }
     if (useCueMonitor) { cargs.push('--monitor'); cargs.push(c.monitorOutputDevice); }
-    try { fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: cueGain }), 'utf8'); } catch (e) {}
+    try { fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: cueGain, tracks: infoFiles.map(function (f) { return f.gainDb; }) }), 'utf8'); } catch (e) {}
     var child = spawn(ENGINE, cargs, { windowsHide: true, stdio: 'ignore' });
-    this.cueChild = child; this.cueInfo = { files: infoFiles.map(function (f) { return f.path; }), startedAt: Date.now(), leadMs: leadMs, cameraSync: useCueCameraSync };
+    this.cueChild = child; this.cueInfo = { files: infoFiles.map(function (f) { return f.path; }), gains: infoFiles.map(function (f) { return f.gainDb; }), startedAt: Date.now(), leadMs: leadMs, cameraSync: useCueCameraSync };
     var self = this;
     child.on('exit', function () { if (self.cueChild === child) self.cueChild = null; });
     await new Promise(function (r) { setTimeout(r, 250); });

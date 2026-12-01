@@ -5,7 +5,7 @@
     "1": "一级密码(needL1(res) 或 !unlockState.level1 且回 403)",
     "2": "开发者密码(!unlockState.level2 且回 403)"
   },
-  "updatedAt": "2026-11-30",
+  "updatedAt": "2026-12-01",
   "notes": {
     "POST /api/security": "插件安全策略段零级可\"单向收紧/恢复默认\"; 提示词防线等其余字段一级(条目 98 用户拍板)",
     "POST /api/swearfilter": "开关零级; addWords 一级",
@@ -523,6 +523,12 @@
       "p": "/api/mixer/cue/flags",
       "level": 0,
       "note": "Cue 播放中切换监听/麦克风回避; manager 写 cue control, LiveEngine 100ms 生效"
+    },
+    {
+      "m": "POST",
+      "p": "/api/mixer/cue/track-gain",
+      "level": 0,
+      "note": "Cue 每行增益播放中实时调整; LiveEngine cue control trackN; -60dB=静音"
     }
   ]
 }

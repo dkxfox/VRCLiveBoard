@@ -1101,6 +1101,18 @@
 - 修复: `smtc.py` 只接受 playback_status=4(Playing) 会话, 不再 fallback 到暂停/后台会话; 同时过滤 app:/file:/https:/chrome:/electron: 协议和 renderer/index.html/webcontentsid/processGroupNS/screen-record 等技术标题。
 - `src/sources/media.js` 再加一层 usableTitle 防御, 防止旧助手/异常行绕过; 当前媒体源 `lastRaw={}` 时不再发模板。
 - 验证: `py_compile`/`node --check` 通过; 过滤 app:// 为 False, 正常中文标题为 True; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `a337198`。需要重启程序(或重启媒体助手)生效。
+## 449. 增益实时性修复 + Cue 行增益/布局(2026-12-01)
+- 用户反馈: 主混音台只有主输出增益实时, 系统/麦克风/自定义滑杆无效; Cue 单行增益不生效/最小不是静音; Cue 区布局需统一、滑杆太短。
+- 主引擎 LiveControl 增加 micGainDb/musicGain/systemGain, 每 10ms 从 control 读取; manager `/api/mixer/channel` 支持数值夹取; 页面通道增益滑杆 oninput 防抖实时下发。
+- Cue 行增益: 0~2 个文件实时增益走 `live-cue-control.txt` 的 `trackN=`; CueEngine 回退模式用 `cue-control.json` 的 `tracks[]`; `/api/mixer/cue/track-gain` 支持播放中调整。
+- Cue 行增益最小值改为 **-60dB = 静音**(UI 显示 -∞); LiveEngine/CueEngine 都将 <=-60 映射为 0. Cue 文件卡滑杆改为整宽约 376px; 全局 Cue 音量滑杆加宽到 150px; 文件卡/控制卡统一通道卡风格。
+- 验证: 主 control 中 systemGain/musicGain/micGainDb 同步; Cue track0=-60 后 live/fallback level=0; Cue 界面实测 2 张文件卡、增益滑杆宽 376px(整宽)。
+- 路由: 新增 `POST /api/mixer/cue/track-gain`; GPLUG/ROUTE 待收口。
+## 450. E9 运镜临时文件清理(2026-12-01)
+- 用户要求复核 E9: CameraPaths 不应残留 `_vrcliveboard_tmp_*`。
+- 原有逻辑只在预导入(ensurePresetFile)和 dispose 时清理; 手动停止/自然停止后 temp 仍会留到下一次导入。
+- 修复: `stopPlayback` 停止后执行 `cleanupTemps(pathsDir())`; 保持 dispose 清理兜底。
+- 实测: 选中预设预导入后 CameraPaths temp=1; 调 stop 后 temp=0; dispose 后=0。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1212,5 +1224,7 @@
 | 446 | 2026-11-30 | 输出提示条固定占位 |
 | 447 | 2026-11-30 | 恢复 Cue→运镜同步(由 camera-path 独立消费信号, 2026-11-30) |
 | 448 | 2026-11-30 | 聊天框误发 app:// renderer 标题 |
+| 449 | 2026-12-01 | 增益实时性修复 + Cue 行增益/布局 |
+| 450 | 2026-12-01 | E9 运镜临时文件清理 |
 
 <!-- DEV-NOTES-INDEX:END -->

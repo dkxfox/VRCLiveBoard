@@ -429,6 +429,7 @@ module.exports = function (ctx) {
     playing = false; lastPlayedAt = Date.now();
     const c = current; current = null;
     await clearTimer();
+    try { cleanupTemps(pathsDir(), null); } catch (e) {}
     let unlocked = false;
     if (cfg.stopRestoresLock !== false) {
       const j = await httpGetJson(state.oscQueryPort || 0, '/usercamera/Lock');
