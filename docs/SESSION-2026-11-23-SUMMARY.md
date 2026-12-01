@@ -59,7 +59,7 @@
 
 ## 4. 下次优先做
 
-1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Cue 监听/duck/讲话闪避已实时，Cue 区卡片已重做; 各通道增益与 Cue 每行增益已实时(-60dB=静音); 运镜同步由 camera-path 插件独立消费 Cue 信号; 修复聊天框误发 SMTC app URL; 开始/停止高亮与无跳线提示(固定占位); 预设改为 `src/audio/mixer/presets.json`。
+1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Cue 监听/duck/讲话闪避已实时，Cue 区卡片已重做; 各通道增益与 Cue 每行增益已实时(-60dB=静音); 运镜同步由 camera-path 插件独立消费 Cue 信号; 修复聊天框误发 SMTC app URL; 主输出监听包含 Cue; 电平表统一 -20~+3dB; 开始/停止高亮与无跳线提示(固定占位); 预设改为 `src/audio/mixer/presets.json`。
 2. ~~运镜内部化~~（纠正: 不属于混音台; 混音台只发联动信号; 独立运镜功能仍待做）。
 3. 降噪完整挡位 + 高通 + mic 压缩 + 预设完善。
 4. 自定义 2 / 多通道与“添加通道”。

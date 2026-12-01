@@ -1113,6 +1113,12 @@
 - 原有逻辑只在预导入(ensurePresetFile)和 dispose 时清理; 手动停止/自然停止后 temp 仍会留到下一次导入。
 - 修复: `stopPlayback` 停止后执行 `cleanupTemps(pathsDir())`; 保持 dispose 清理兜底。
 - 实测: 选中预设预导入后 CameraPaths temp=1; 调 stop 后 temp=0; dispose 后=0; 全量 gates 16 PASS / 0 FAIL。
+## 451. 主输出监听包含 Cue + 电平表统一 -20~+3dB(2026-12-01)
+- 用户反馈: 主输出监听只有同时开 Cue 监听才听得到 Cue; A/B 两种电平表数值不一致。
+- 主监听: LiveEngine 在 `monitorMaster` 开启时把 Cue 的 `cv` 也加到 monF; 与 `cue.Monitor` 取并集, 避免重复加; 主输出监听现在包含系统/麦克风/自定义/Cue 最终混音。
+- 电平表: 横向条和 B-VU 统一量程 **-20dB~+3dB**; 横向 fill 用 `(db+20)/23`; VU 指针角度用同一比例映射 -48~+48°; 两套刻度改为 -20/-10/-3/0/+3。
+- 数值仍显示实际 peak dB; 低于 -20 显示贴底, 高于 +3 封顶; 不再使用 -60~0 的横向和 -40~+? 的 VU 各自映射。
+- 验证: JS/引擎编译通过; 全量 gates 待收口。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1226,5 +1232,6 @@
 | 448 | 2026-11-30 | 聊天框误发 app:// renderer 标题 |
 | 449 | 2026-12-01 | 增益实时性修复 + Cue 行增益/布局 |
 | 450 | 2026-12-01 | E9 运镜临时文件清理 |
+| 451 | 2026-12-01 | 主输出监听包含 Cue + 电平表统一 -20~+3dB |
 
 <!-- DEV-NOTES-INDEX:END -->

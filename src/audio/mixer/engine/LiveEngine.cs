@@ -256,7 +256,7 @@ internal static class LiveEngine
                             outF[i] += cv;
                             if (outF[i] > 1f) outF[i] = 1f; else if (outF[i] < -1f) outF[i] = -1f;
                             if (Math.Abs(outF[i]) > masterPeak) masterPeak = Math.Abs(outF[i]);
-                            if (cue.Monitor)
+                            if (control.monitorMaster || cue.Monitor)
                             {
                                 monF[i] += cv;
                                 if (monF[i] > 1f) monF[i] = 1f; else if (monF[i] < -1f) monF[i] = -1f;
