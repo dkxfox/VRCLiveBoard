@@ -1140,7 +1140,7 @@
 - 新增 `MicProcessor.cs`: 高通(80/100/120Hz) → 包络门限 → 压缩器; `off/light/standard/strong` 四挡, 压缩可单独开关; 全部 managed, 不依赖 RNNoise 原生 DLL。
 - LiveControl 增加 `micDenoiseMode`(0..3)/`micCompEnabled`; manager 配置/控制/预设全部对齐; UI 麦克风卡改为挡位下拉 + 压缩按钮; presets: music off / radio standard+comp / sing light。
 - 新增 `--mic-test` 离线测试: 合成语音段+噪声, 比较四挡 noiseRms/toneRms; 结果 standard/strong 降噪明显且语音保留。
-- 验证: `npm run test:mixer:core` 20 PASS(含 mic denoise/engine live 双 custom/cue fallback)。
+- 验证: `npm run test:mixer:core` 21 PASS(含 mic denoise/engine live 双 custom/cue fallback)。
 
 ## 456. 自定义 2 / 多通道 / 添加通道(2026-12-01)
 - 引擎支持 `custom1..custom6`(最多 6 路, 加 system/mic=8); 配置/control 使用 flat custom{N}Device/Gain/Muted/Solo/Monitor/Send; 音频循环、duck、监听、主输出、status `levels.customs` 全部改为数组。
@@ -1161,8 +1161,13 @@
 
 ## 459. 主混音台 API 文档 + core 自动测试(2026-12-01)
 - 新增 `docs/API-MIXER.md`: status/devices/meter/config/start/stop/channel/monitor/preset/cue 全量; 多通道 customs、Cue at/actions/loop、错误码、实时性说明。
-- 新增 `scripts/tests/mixer-core-smoke.js` + `npm run test:mixer:core`: 14→20 PASS, 覆盖引擎版本、mic 挡位、custom 配置/control、cue at 拒绝、归档/retire、API 文档、live 双 custom、fallback cue loop/control。
+- 新增 `scripts/tests/mixer-core-smoke.js` + `npm run test:mixer:core`: 14→21 PASS, 覆盖引擎版本、mic 挡位、custom 配置/control、cue at 拒绝、归档/retire、API 文档、live 双 custom、fallback cue loop/control。
 - 当前剩余: 正式打包/市场/安全审计/端到端<100ms(非本轮功能缺口); 旧插件已退役。
+## 460. 多通道/Cue/降噪压力回归(2026-12-01)
+- `npm run test:mixer:core`: **21 PASS / 0 FAIL**; `npm run gates`: **16 PASS / 0 FAIL**。
+- 高码率双 Cue + Live + 1 自定义: 5s 窗口 Cue frames/wall **0.9932**(约 0.7% 启动/调度损耗)。
+- 双自定义通道 + 双 192k/24bit FLAC Cue + Live: 4s 窗口 **0.9955**, 无掉线; meter `levels.customs` 2 项。
+- Cue loop 超过文件时长仍 running; fallback cue control monitor/duck false→true 回读正确; live custom status/clip 数组正常。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1285,5 +1290,6 @@
 | 457 | 2026-12-01 | Cue at/loop/actions + CueEngine 回退实时控制 |
 | 458 | 2026-12-01 | 旧 virtual-mixer 插件退役并归档 |
 | 459 | 2026-12-01 | 主混音台 API 文档 + core 自动测试 |
+| 460 | 2026-12-01 | 多通道/Cue/降噪压力回归 |
 
 <!-- DEV-NOTES-INDEX:END -->
