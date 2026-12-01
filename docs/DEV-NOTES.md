@@ -1179,6 +1179,11 @@
 - 新增 `micPreGainDb`(manager/control/engine/UI 滑杆, -12~+24, 默认 +6): 在 HPF/门限/压缩之前乘线性增益, 让普通麦克风/安静人声进入门限; 输出仍由 `micGainDb` 控制。
 - 预设: music pre=0/no comp; radio standard/pre+6/comp 关; sing light/pre+6/comp 关; 用户可先听后一起定值。
 - 验证: core `mic pre-gain default` PASS; UI mock mic `.mxpPre` 存在; 引擎逻辑已编译。
+## 463. 自定义通道删除按钮(2026-12-01)
+- 用户反馈: 添加通道容易, 但无法删除。
+- 每张自定义通道卡标题加 `×` 删除按钮; 删除前 `confirm`; 至少保留 1 个自定义通道; 删除后重建卡片索引/标题/电平 key, 并通过 `/api/mixer/channel` 的 customs 数组保存。
+- manager 检测 customs 设备/数量变化, Live 中会自动重启引擎使通道生效; UI 更新后重新下发。
+- 验证: headless mock 2 卡→点第二张 ×→1 卡, 无 JS 异常; core 23 PASS; gates 待收口。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1304,5 +1309,6 @@
 | 460 | 2026-12-01 | 多通道/Cue/降噪压力回归 |
 | 461 | 2026-12-01 | Cue 每行进度 + 音量栏排版 |
 | 462 | 2026-12-01 | 麦克风降噪前预增益 + 预设压缩默认关 |
+| 463 | 2026-12-01 | 自定义通道删除按钮 |
 
 <!-- DEV-NOTES-INDEX:END -->

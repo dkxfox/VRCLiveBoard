@@ -173,3 +173,6 @@ advTitle:'Advanced (usually untouched)', portsOsc:'OSC send port:', portsApply:'
 
 // mic pre gain
 (function(){var N=JSON.parse("{\"zh-CN\":{\"vmMicPre\":\"预增益\"},\"zh-TW\":{\"vmMicPre\":\"預增益\"},\"en\":{\"vmMicPre\":\"Pre gain\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();
+
+// remove custom channel
+(function(){var N=JSON.parse("{\"zh-CN\":{\"vmRemoveChannel\":\"删除通道\",\"vmKeepOneChannel\":\"至少保留一个自定义通道\",\"vmRemoveChannelConfirm\":\"删除这个自定义通道？\"},\"zh-TW\":{\"vmRemoveChannel\":\"刪除通道\",\"vmKeepOneChannel\":\"至少保留一個自訂通道\",\"vmRemoveChannelConfirm\":\"刪除這個自訂通道？\"},\"en\":{\"vmRemoveChannel\":\"Remove channel\",\"vmKeepOneChannel\":\"Keep at least one custom channel\",\"vmRemoveChannelConfirm\":\"Remove this custom channel?\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();
