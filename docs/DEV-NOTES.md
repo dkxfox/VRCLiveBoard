@@ -1118,7 +1118,7 @@
 - 主监听: LiveEngine 在 `monitorMaster` 开启时把 Cue 的 `cv` 也加到 monF; 与 `cue.Monitor` 取并集, 避免重复加; 主输出监听现在包含系统/麦克风/自定义/Cue 最终混音。
 - 电平表: 横向条和 B-VU 统一量程 **-20dB~+3dB**; 横向 fill 用 `(db+20)/23`; VU 指针角度用同一比例映射 -48~+48°; 两套刻度改为 -20/-10/-3/0/+3。
 - 数值仍显示实际 peak dB; 低于 -20 显示贴底, 高于 +3 封顶; 不再使用 -60~0 的横向和 -40~+? 的 VU 各自映射。
-- 验证: JS/引擎编译通过; 全量 gates 待收口。
+- 验证: JS/引擎编译通过; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `d27c70a`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
