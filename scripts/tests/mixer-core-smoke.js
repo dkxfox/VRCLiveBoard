@@ -46,6 +46,7 @@ const cfg0 = manager.getConfig();
 ok('customs normalized', cfg0.customs && cfg0.customs.length === 2 && cfg0.customs[1].captureDevice === 'b', JSON.stringify(cfg0.customs));
 const ctl = manager._control();
 ok('control has custom fields', ctl.customCount === 2 && ctl.custom2Gain === 0.7 && ctl.custom2Muted === true, JSON.stringify(ctl));
+ok('mic pre-gain default', manager.getConfig().micPreGainDb === 6, JSON.stringify(manager.getConfig().micPreGainDb));
 manager.setChannel({ customs: [{ captureDevice: 'c', gain: 0.2, muted: false, solo: false, monitor: false, send: true }], micDenoiseMode: 'strong', micCompEnabled: true });
 ok('customs update', manager.getConfig().customs.length === 1 && manager.getConfig().customs[0].captureDevice === 'c', JSON.stringify(manager.getConfig().customs));
 ok('mic mode control', manager._control().micDenoiseMode === 3 && manager._control().micCompEnabled === true, JSON.stringify(manager._control()));
@@ -92,6 +93,7 @@ ok('mic mode control', manager._control().micDenoiseMode === 3 && manager._contr
       await new Promise(res => setTimeout(res, 700));
       const st = await m2.cueStatus();
       ok('cue loop still running past file length', !!st.running, JSON.stringify(st));
+      ok('cue per-track progress', st.data && Array.isArray(st.data.tracks) && st.data.tracks.length === 1 && typeof st.data.tracks[0].progress === 'number', JSON.stringify(st.data && st.data.tracks));
       m2.setCueFlags({ monitor: false, duck: false });
       await new Promise(res => setTimeout(res, 250));
       const ctlPath = path.join(os.tmpdir(), 'vrcliveboard-mixer', 'cue-control.json');

@@ -53,6 +53,7 @@
   - standard: 100Hz 高通 + 较强门限 + 压缩
   - strong: 120Hz 高通 + 强门限 + 压缩
   - 当前为 managed 实现，不依赖 RNNoise 原生 DLL；后续可替换算法而不改 API。
+- `micPreGainDb`: 麦克风**降噪前**预增益（-12~+24dB，默认 +6）；用于把普通麦克风/安静人声推进门限。
 - `micCompEnabled`: 麦克风压缩开关；接在降噪后。
 
 ## Cue

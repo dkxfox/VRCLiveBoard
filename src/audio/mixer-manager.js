@@ -33,6 +33,7 @@ const DEFAULTS = {
   cueCameraSync: false,
   cueGain: 1,
   micGainDb: 4,
+  micPreGainDb: 6,
   musicGain: 0.72,
   systemGain: 1,
   systemMuted: false,
@@ -101,6 +102,7 @@ class MixerManager {
     c.micDenoise = c.micDenoiseMode !== 'off';
     c.enabled = !!c.enabled;
     c.micGainDb = clamp(c.micGainDb, -24, 24) || 4;
+    c.micPreGainDb = clamp(c.micPreGainDb, -12, 24); if (c.micPreGainDb === null) c.micPreGainDb = 6;
     c.musicGain = clamp(c.musicGain, 0, 2); if (c.musicGain === null) c.musicGain = 0.72;
     c.systemGain = clamp(c.systemGain, 0, 2); if (c.systemGain === null) c.systemGain = 1;
     c.duckDepthDb = clamp(c.duckDepthDb, -60, 0); if (c.duckDepthDb === null) c.duckDepthDb = -15;
@@ -183,7 +185,7 @@ class MixerManager {
 
   _control() {
     var c = this.getConfig();
-    return { systemMuted: c.systemMuted, micMuted: c.micMuted, customMuted: c.customMuted, systemSolo: c.systemSolo, micSolo: c.micSolo, customSolo: c.customSolo, monitorSystem: c.monitorSystem, monitorMic: c.monitorMic, monitorCustom: c.monitorCustom, monitorMaster: c.monitorMaster, micDenoise: c.micDenoise, micDenoiseMode: c.micDenoiseMode === 'light' ? 1 : (c.micDenoiseMode === 'standard' ? 2 : (c.micDenoiseMode === 'strong' ? 3 : 0)), micCompEnabled: c.micCompEnabled, duckEnabled: c.duckEnabled, micGainDb: c.micGainDb, musicGain: c.musicGain, systemGain: c.systemGain, customCount: c.customs.length, systemSend: c.systemSend, micSend: c.micSend, customSend: c.customSend, masterMuted: c.masterMuted, masterGain: c.masterGain, ...this._customControl() };
+    return { systemMuted: c.systemMuted, micMuted: c.micMuted, customMuted: c.customMuted, systemSolo: c.systemSolo, micSolo: c.micSolo, customSolo: c.customSolo, monitorSystem: c.monitorSystem, monitorMic: c.monitorMic, monitorCustom: c.monitorCustom, monitorMaster: c.monitorMaster, micDenoise: c.micDenoise, micDenoiseMode: c.micDenoiseMode === 'light' ? 1 : (c.micDenoiseMode === 'standard' ? 2 : (c.micDenoiseMode === 'strong' ? 3 : 0)), micCompEnabled: c.micCompEnabled, duckEnabled: c.duckEnabled, micGainDb: c.micGainDb, micPreGainDb: c.micPreGainDb, musicGain: c.musicGain, systemGain: c.systemGain, customCount: c.customs.length, systemSend: c.systemSend, micSend: c.micSend, customSend: c.customSend, masterMuted: c.masterMuted, masterGain: c.masterGain, ...this._customControl() };
   }
 
   _writeControl() {
@@ -216,12 +218,12 @@ class MixerManager {
 
   setChannel(patch) {
     if (!patch || typeof patch !== 'object') return this.getConfig();
-    var keys = ['systemMuted','micMuted','customMuted','systemSolo','micSolo','customSolo','monitorSystem','monitorMic','monitorCustom','monitorMaster','micDenoise','systemSend','micSend','customSend','masterMuted','masterGain','duckEnabled','micGainDb','musicGain','systemGain','micDenoiseMode','micCompEnabled'];
-    var numRanges = { masterGain: [0, 2], micGainDb: [-24, 24], musicGain: [0, 2], systemGain: [0, 2] };
+    var keys = ['systemMuted','micMuted','customMuted','systemSolo','micSolo','customSolo','monitorSystem','monitorMic','monitorCustom','monitorMaster','micDenoise','systemSend','micSend','customSend','masterMuted','masterGain','duckEnabled','micGainDb','musicGain','systemGain','micDenoiseMode','micCompEnabled','micPreGainDb'];
+    var numRanges = { masterGain: [0, 2], micGainDb: [-24, 24], micPreGainDb: [-12, 24], musicGain: [0, 2], systemGain: [0, 2] };
     var out = {};
     keys.forEach(function (k) {
       if (patch[k] === undefined) return;
-      if (numRanges[k]) { var v = clamp(patch[k], numRanges[k][0], numRanges[k][1]); out[k] = (v === null ? (k === 'masterGain' ? 1 : (k === 'micGainDb' ? 4 : (k === 'musicGain' ? 0.72 : 1))) : v); }
+      if (numRanges[k]) { var v = clamp(patch[k], numRanges[k][0], numRanges[k][1]); out[k] = (v === null ? (k === 'masterGain' ? 1 : (k === 'micGainDb' ? 4 : (k === 'micPreGainDb' ? 6 : (k === 'musicGain' ? 0.72 : 1)))) : v); }
       else if (k === 'micDenoiseMode') { var m = String(patch[k] || 'off'); out[k] = ['off','light','standard','strong'].indexOf(m) < 0 ? 'off' : m; }
       else out[k] = !!patch[k];
     });

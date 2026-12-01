@@ -23,6 +23,7 @@ internal static class CueEngine
         public double Gain = 1.0;
         public bool Loop;
         public bool Done;
+        public long Frames;
         public long DurationMs;
     }
 
@@ -35,6 +36,7 @@ internal static class CueEngine
         public long StartedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         public long DurationMs;
         public string Files;
+        public List<Track> TrackList;
         public void Update(long f, double p) { lock (gate) { frames = f; if (p > level) level = p; } }
         public void Stop() { lock (gate) { running = false; } }
         public void Write(string path)
@@ -43,7 +45,26 @@ internal static class CueEngine
             long f; bool r; double lv;
             lock (gate) { f = frames; r = running; lv = level; level = 0; }
             double progress = DurationMs > 0 ? Math.Min(1.0, (f * 1000.0 / Rate) / DurationMs) : 0;
-            try { CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (r ? "true" : "false") + ",\"startedAt\":" + StartedAt + ",\"durationMs\":" + DurationMs + ",\"frames\":" + f + ",\"progress\":" + CaptureTest.F(progress) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(Files) + "\"}"); } catch { }
+            try
+            {
+                var tracksJson = new StringBuilder("[");
+                var list = TrackList;
+                if (list != null)
+                {
+                    for (int ti = 0; ti < list.Count; ti++)
+                    {
+                        if (ti > 0) tracksJson.Append(',');
+                        var tr = list[ti];
+                        long durFrames = (long)Math.Round(tr.DurationMs * Rate / 1000.0);
+                        double tp = durFrames > 0 ? (tr.Frames % durFrames) / (double)durFrames : 0.0;
+                        if (!tr.Loop && tp > 1.0) tp = 1.0;
+                        tracksJson.Append("{\"path\":\"").Append(CaptureTest.J(tr.Path)).Append("\",\"durationMs\":").Append(tr.DurationMs).Append(",\"loop\":").Append(tr.Loop ? "true" : "false").Append(",\"done\":").Append(tr.Done ? "true" : "false").Append(",\"progress\":").Append(CaptureTest.F(tp)).Append('}');
+                    }
+                }
+                tracksJson.Append(']');
+                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (r ? "true" : "false") + ",\"startedAt\":" + StartedAt + ",\"durationMs\":" + DurationMs + ",\"frames\":" + f + ",\"progress\":" + CaptureTest.F(progress) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(Files) + "\",\"tracks\":" + tracksJson + "}");
+            }
+            catch { }
         }
     }
 
@@ -263,7 +284,7 @@ internal static class CueEngine
                     monOut.Play();
                 }
                 long totalMs = 0; foreach (var tr in tracks) { if (tr.DurationMs > totalMs) totalMs = tr.DurationMs; } totalMs += leadFrames * 1000L / Rate;
-                var status = new CueState { DurationMs = totalMs, Files = string.Join("|", tracks.ConvertAll(t => t.Path).ToArray()) };
+                var status = new CueState { DurationMs = totalMs, Files = string.Join("|", tracks.ConvertAll(t => t.Path).ToArray()), TrackList = tracks };
                 var cueControl = new CueControl(); cueControl.Gain = (float)cueGain;
                 Timer gainTimer = null;
                 if (!string.IsNullOrEmpty(controlPath)) gainTimer = new Timer(delegate { cueControl.Load(controlPath); }, null, 0, 100);
@@ -288,6 +309,7 @@ internal static class CueEngine
                             double cg = cueControl.TrackGain(ti);
                             if (!double.IsNaN(cg)) tr.Gain = cg <= -60.0 ? 0.0 : Math.Pow(10.0, cg / 20.0);
                             int got = ReadSome(tr.Provider, tmp, tmp.Length);
+                            tr.Frames += Math.Max(0, got / Channels);
                             if (got < tmp.Length && tr.Loop)
                             {
                                 try

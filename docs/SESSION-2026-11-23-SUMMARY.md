@@ -49,9 +49,9 @@
 
 - Cue 在 LiveEngine 运行时由 **CueHost 同一输出回调**混音；Cue duck 已生效；预设参数由 `src/audio/mixer/presets.json` 提供。
 - 运镜已不走插件 API；Cue 与运镜仍是近似同步，不是采样级锁定。
-- 麦克风降噪已有 off/light/standard/strong(managed 高通/门限) + 压缩；RNNoise 原生 DLL 未引入。
+- 麦克风降噪已有 off/light/standard/strong(managed 高通/门限) + 预增益 + 压缩；RNNoise 原生 DLL 未引入，预设增益待用户听感联调。
 - 自定义通道已扩到 6(custom1..6，总 8)，支持添加通道；旧插件已退役归档。
-- Cue 已有 `at/loop/actions`；CueEngine 回退模式监听/回避已实时。
+- Cue 已有 `at/loop/actions`、每行进度；CueEngine 回退模式监听/回避已实时。
 - 文件选择器只在桌面 Electron 可用；Lite/Node 环境仍可手输路径。
 - 端到端 <100ms 未正式达标；CABLE 往返约 100–126ms，VRChat 内端到端未重新验收。
 - 旧 virtual-mixer 插件已退役并归档；正式打包、插件市场包、安全审计仍未做。

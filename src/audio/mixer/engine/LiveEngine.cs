@@ -71,6 +71,7 @@ internal static class LiveEngine
         control.micDenoiseMode = (int)N(json, "micDenoiseMode", 0);
         control.micCompEnabled = B(json, "micCompEnabled", false);
         control.micGainDb = (float)micGainDb;
+        control.micPreGainDb = (float)N(json, "micPreGainDb", 6.0);
         control.musicGain = (float)musicGain;
         control.systemGain = (float)systemGain;
         control.duckEnabled = B(json, "duckEnabled", true);
@@ -196,6 +197,7 @@ internal static class LiveEngine
                     float masterGain = control.masterGain;
                     systemGain = control.systemGain;
                     micGain = Math.Pow(10.0, control.micGainDb / 20.0);
+                    float micPreGain = (float)Math.Pow(10.0, control.micPreGainDb / 20.0);
                     for (int ci = 0; ci < customSlots.Count; ci++)
                     {
                         var slot = customSlots[ci];
@@ -237,6 +239,7 @@ internal static class LiveEngine
                                     }
                                     catch { ct.Done = true; }
                                 }
+                                ct.Frames += Math.Max(0, got / Channels);
                                 for (int ci = 0; ci < got; ci++) cueF[ci] += (float)(cueTmp[ci] * ct.Gain);
                                 if (got < cueTmp.Length && !ct.Loop) ct.Done = true;
                                 anyCue = true;
@@ -254,7 +257,7 @@ internal static class LiveEngine
                         float sysMono = (l + r) * 0.5f * (float)systemGain;
                         float sysOut = (systemMuted || (anySolo && !systemSolo)) ? 0f : sysMono;
                         float music = (systemSend ? sysOut : 0f);
-                        float micMonoRaw = (micF[i * Channels] + micF[i * Channels + 1]) * 0.5f;
+                        float micMonoRaw = (micF[i * Channels] + micF[i * Channels + 1]) * 0.5f * micPreGain;
                         micProcessor.SetMode(control.micDenoiseMode);
                         micProcessor.SetCompressor(control.micCompEnabled);
                         float micMono = (control.micDenoiseMode > 0 || control.micCompEnabled) ? micProcessor.Process(micMonoRaw) : micMonoRaw;
@@ -429,7 +432,7 @@ internal static class LiveEngine
         public volatile float masterGain = 1f;
         public volatile int micDenoiseMode = 0;
         public volatile bool micCompEnabled = false;
-        public volatile float micGainDb = 4f, musicGain = 0.72f, systemGain = 1f;
+        public volatile float micGainDb = 4f, micPreGainDb = 6f, musicGain = 0.72f, systemGain = 1f;
         public void Load(string path)
         {
             try
@@ -454,6 +457,7 @@ internal static class LiveEngine
                 micDenoiseMode = (int)N(s, "micDenoiseMode", 0);
                 micCompEnabled = B(s, "micCompEnabled", false);
                 micGainDb = (float)N(s, "micGainDb", 4.0);
+                micPreGainDb = (float)N(s, "micPreGainDb", 6.0);
                 musicGain = (float)N(s, "musicGain", 0.72);
                 systemGain = (float)N(s, "systemGain", 1.0);
                 duckEnabled = B(s, "duckEnabled", true);
@@ -484,6 +488,7 @@ internal static class LiveEngine
         public double Gain = 1.0;
         public bool Loop;
         public bool Done;
+        public long Frames;
         public long DurationMs;
     }
 
@@ -649,7 +654,21 @@ internal static class LiveEngine
             string err = error;
             try
             {
-                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (run ? "true" : "false") + ",\"loading\":" + (loading ? "true" : "false") + ",\"frames\":" + f + ",\"durationMs\":" + (d * 1000L / Rate) + ",\"progress\":" + CaptureTest.F(p) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(c == null ? "" : c.Files) + "\",\"error\":\"" + CaptureTest.J(err) + "\",\"monitor\":" + ((c != null && c.Monitor) ? "true" : "false") + ",\"duck\":" + ((c != null && c.DuckEnabled) ? "true" : "false") + "}");
+                var tracksJson = new StringBuilder("[");
+                if (c != null)
+                {
+                    for (int ti = 0; ti < c.Tracks.Count; ti++)
+                    {
+                        if (ti > 0) tracksJson.Append(',');
+                        var ct = c.Tracks[ti];
+                        long durFrames = (long)Math.Round(ct.DurationMs * Rate / 1000.0);
+                        double tp = durFrames > 0 ? (ct.Frames % durFrames) / (double)durFrames : 0.0;
+                        if (!ct.Loop && tp > 1.0) tp = 1.0;
+                        tracksJson.Append("{\"path\":\"").Append(CaptureTest.J(ct.Path)).Append("\",\"durationMs\":").Append(ct.DurationMs).Append(",\"loop\":").Append(ct.Loop ? "true" : "false").Append(",\"done\":").Append(ct.Done ? "true" : "false").Append(",\"progress\":").Append(CaptureTest.F(tp)).Append('}');
+                    }
+                }
+                tracksJson.Append(']');
+                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (run ? "true" : "false") + ",\"loading\":" + (loading ? "true" : "false") + ",\"frames\":" + f + ",\"durationMs\":" + (d * 1000L / Rate) + ",\"progress\":" + CaptureTest.F(p) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(c == null ? "" : c.Files) + "\",\"tracks\":" + tracksJson + ",\"error\":\"" + CaptureTest.J(err) + "\",\"monitor\":" + ((c != null && c.Monitor) ? "true" : "false") + ",\"duck\":" + ((c != null && c.DuckEnabled) ? "true" : "false") + "}");
             }
             catch { }
         }

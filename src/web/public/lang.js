@@ -170,3 +170,6 @@ advTitle:'Advanced (usually untouched)', portsOsc:'OSC send port:', portsApply:'
 
 // cue at
 (function(){var N=JSON.parse("{\"zh-CN\":{\"vmCueAt\":\"at(ms)\"},\"zh-TW\":{\"vmCueAt\":\"at(ms)\"},\"en\":{\"vmCueAt\":\"at(ms)\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();
+
+// mic pre gain
+(function(){var N=JSON.parse("{\"zh-CN\":{\"vmMicPre\":\"预增益\"},\"zh-TW\":{\"vmMicPre\":\"預增益\"},\"en\":{\"vmMicPre\":\"Pre gain\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();

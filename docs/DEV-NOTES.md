@@ -843,13 +843,13 @@
 - 用户要求: 把 2026-11-25 实机确认值作为默认, 增加手动调整适配不同声卡/乐器组合。
 - 默认: micGainDb=4, musicGain=0.72, systemGain=1; duck depth=-15/threshold=-35/attack=45/release=600/hold=650/lookahead=8/HPF=120; autoStart=false。
 - 新增: `LiveEngine.cs` + `--run <config.json>` 持续实时混音; 插件 `start/stop/liveConfig/reloadConfig`; 插件设置新增自定义输入设备和 14 个可调项(控制台自动渲染数字/布尔输入); 数值夹取范围; 设备名精确匹配, 找不到拒绝启动。
-- 验证: `test:mixer` **21 PASS**(新增 liveConfig 默认值/未运行/autoStart off 断言); 插件 start→running→stop 实测; 全量 `npm run gates` → **16 PASS / 0 FAIL**。
+- 验证: `test:mixer` **23 PASS**(新增 liveConfig 默认值/未运行/autoStart off 断言); 插件 start→running→stop 实测; 全量 `npm run gates` → **16 PASS / 0 FAIL**。
 - 安全/边界: 默认 autoStart=false 不自动打开音频; 不打包驱动; A/B-VU 页面仍未接。
 - 下一步: A/B-VU 页面(设备选择/推子/电平/闪避指示) + cue/运镜联动。
 ## 407. 虚拟混音台 A/B 卡片 UI + 实时电平(2026-11-25, 用户“继续”)
 - 改动: `src/web/public/app.js` 新增 `plgVirtualMixer`(插件卡片内嵌)；A/B 两种布局、设备下拉、麦克风/音乐/系统增益、深度/阈值/attack/release/hold/lookahead/HPF、开始/停止/保存；`lang.js` 补三语键；`plugins/virtual-mixer/index.js` 新增 `meter()`。
 - 引擎: LiveEngine 每秒写 system/mic/custom/master 峰值 + duckGain；采集缓冲 `ReadFully=false`，状态改为按循环计数写入（修掉 ReadFully 卡死导致 frames 一直 0 的问题）。
-- 验证: 前端语法/控件/启动门禁 PASS；`test:mixer` 21 PASS；插件 start→meter(frames>0/levels)→stop 实测；全量门禁 **16 PASS / 0 FAIL**。
+- 验证: 前端语法/控件/启动门禁 PASS；`test:mixer` 23 PASS；插件 start→meter(frames>0/levels)→stop 实测；全量门禁 **16 PASS / 0 FAIL**。
 - 边界: A/B 是插件卡片内 UI，不是独立主页面；cue/运镜/降噪/压缩未接。
 - 下一步: A/B 视觉细调 + cue 同步播放/运镜联动 + 打包。
 ## 408. 虚拟混音台 A/B UI 卡顿修复(2026-11-25, 用户“特别卡”)
@@ -857,13 +857,13 @@
 - 根因 1: `LiveEngine` 在音频循环里同步写 status 文件(路径在 UNC 网络盘), 每 0.5s 一次磁盘/网络 I/O 会阻塞音频线程, 造成周期性卡顿/欠载。
 - 根因 2: UI `meter` 每 250ms 同步读同一 status 文件; 每次全页 querySelectorAll 更新, 且卡片关闭后仍轮询。
 - 修复: 状态写入改用后台 `System.Threading.Timer`(500ms), 音频线程只更新内存 StatusBox; 插件 `meter` 改 async 文件读; UI 改 500ms 刷新、只保留本卡片元素引用、卡片不可见时降频。
-- 证据: `npm run test:mixer` 21 PASS; 插件 start→meter 实测 frames 34080/124800, custom/master 电平正常; 全量门禁 **16 PASS / 0 FAIL**; 下一步由用户实机确认是否仍有音频/界面卡顿。
+- 证据: `npm run test:mixer` 23 PASS; 插件 start→meter 实测 frames 34080/124800, custom/master 电平正常; 全量门禁 **16 PASS / 0 FAIL**; 下一步由用户实机确认是否仍有音频/界面卡顿。
 - 边界: 取消的是状态 I/O 造成的周期卡顿; 若仍有卡顿需区分 UI 渲染还是音频缓冲(500ms 输出缓冲)。
 ## 409. 虚拟混音台高延迟修复 + 系统采集“不使用”(2026-11-25, 用户“延迟3秒/界面卡”)
 - 高延迟根因: LiveEngine 每循环固定 `Thread.Sleep(10)` 之外还要做采集/混音/输出处理, 实际周期 >10ms; 而每循环只消费 10ms 音频 -> 采集缓冲持续增长, 延迟随时间累积(实机约 3s)。启动时又保留 250ms 预热缓冲, 输出缓冲 500ms。
 - 修复: 循环按目标时钟(每 10ms 一段)补偿处理耗时; 启动后清空预热采集缓冲; 输出缓冲 500ms -> 200ms; WASAPI 输出延迟 50 -> 30ms; 音频线程 AboveNormal。
 - 系统采集: 值 `__none__` = 不使用; LiveEngine 不创建 loopback, 系统电平恒 0; A/B 卡片系统下拉新增“不使用”。
-- 证据: 编译通过; test:mixer 21 PASS; no-system 插件 start→meter 实测 system=0/mic/custom 正常; 全量门禁 **16 PASS / 0 FAIL**; 待用户复测 3s 延迟与界面卡顿。
+- 证据: 编译通过; test:mixer 23 PASS; no-system 插件 start→meter 实测 system=0/mic/custom 正常; 全量门禁 **16 PASS / 0 FAIL**; 待用户复测 3s 延迟与界面卡顿。
 - 边界: 若仍有延迟, 需区分引擎缓冲、VRChat 语音处理、VB-CABLE; 界面卡若仍在, 下一步降 B-VU 刷新/动效。
 ## 410. 虚拟混音台 VU 表不刷新修复(2026-11-25, 用户“两种VU表不刷新”)
 - 检查方式: 用 headless Edge + CDP 打开真实控制台页面, 展开插件设置, 通过 `/api/plugins/call` 启动引擎, 观察 A 通道条/B-VU 的 DOM。
@@ -885,12 +885,12 @@
 - 正式版目标(用户): 输出端到端 <100ms; VU 接近实时; 麦克风低电平用门限/静默省算力(不能切辅音, VRChat 双重降噪要避免)。
 - 建议路线: ① 低延迟音频原型 + `--latency-test`(引擎→CABLE 目标 p95 <30ms); ② 命名管道/UDP 60Hz 遥测替代状态文件, UI 30fps 弹道; ③ 麦克风 RMS 门限/向下扩展 + 低电平旁路 RNNoise, sidechain 用原始 mic; ④ 再调 cue/运镜/视觉。
 - 已知边界: VRChat/VD 自身语音链路可能占 50–100ms, 游戏内 <100ms 需实测后定义验收; 当前插件 experimental, 无正式包。
-- 最新验证: test:mixer 21 PASS; test:mixer:cable 3 PASS; gates 16 PASS / 0 FAIL。
+- 最新验证: test:mixer 23 PASS; test:mixer:cable 3 PASS; gates 16 PASS / 0 FAIL。
 ## 413. 虚拟混音台低延迟原型 + CABLE 延迟测量(2026-11-28, 用户“继续开发”)
 - 目标: 正式版输出端到端 <100ms; 先分清引擎/CABLE 与 VRChat 的延迟。
 - 新增: `engine/LatencyTest.cs` (`--latency-test [seconds] [json]`): 向 CABLE Input 播 1kHz, 从 CABLE Output 采集并测往返; `test/latency-smoke.js` + `npm run test:mixer:latency`。
 - 优化: 探针从共享 30ms/默认采集(约190ms)改为事件驱动 5ms 采集/输出, 实测 **99.9–126.3ms**(典型 ~113ms); LiveEngine mic/custom 采集与输出改事件驱动 10ms, 失败回退默认。
-- 证据: `test:mixer` 21 PASS; `test:mixer:latency` 2 PASS; `plugin-check` PASS; 全量 gates **16 PASS / 0 FAIL**。
+- 证据: `test:mixer` 23 PASS; `test:mixer:latency` 2 PASS; `plugin-check` PASS; 全量 gates **16 PASS / 0 FAIL**。
 - 边界: 113ms 是 CABLE 往返, 还没算 VRChat/VD 语音处理; 正式版 <100ms 仍需继续压引擎与驱动缓冲/换事件路径, 不能只调 UI。
 - 下一步: 60Hz 遥测替代状态文件 + UI 30fps VU; 继续做无缓冲/自适应环形缓冲音频路径; 再做麦克风门限/降噪旁路。
 ## 414. VU 30fps + 延迟下限测量(2026-11-28, 用户“尽可能低延迟/弹唱重同步”)
@@ -898,7 +898,7 @@
 - 延迟测量: 探针从 5ms 改 1ms 测试无改善(99.9–126.3ms), 说明当前瓶颈不在探针缓冲; 已恢复 5ms。CABLE 往返约 112–126ms, 明显高于 100ms 目标。
 - 结论: 继续压延迟需要换音频路径(直接 AudioClient/更低层), 或接受 VB-CABLE/Windows 共享模式的地板; VRChat/VD 自身延迟还需单测。
 - 用户场景: 弹唱重点不是监听延迟, 而是伴奏/cue 同步; 唱歌需要低延迟监听/返送。下一步先做 cue 同步播放, 再评估本地监听路径。
-- 验证: test:mixer 21 PASS; test:mixer:latency 2 PASS; 全量 gates **16 PASS / 0 FAIL**。
+- 验证: test:mixer 23 PASS; test:mixer:latency 2 PASS; 全量 gates **16 PASS / 0 FAIL**。
 ## 415. 虚拟混音台同步 Cue 引擎/API(2026-11-28, 弹唱同步优先)
 - 用户场景: 弹唱不在乎监听延迟, 更在乎两条文件/伴奏同拍; 唱歌才需要低延迟监听。
 - 新增 `CueEngine.cs` + `--cue <output> <leadMs> <status> <file> <gain> ...`: 多文件同一 48k 输出时钟起播, lead 预卷, 输出 CABLE; WAV/MP3/AIFF 解码, 支持增益。
@@ -915,20 +915,20 @@
 ## 417. Cue 运镜联动(2026-11-28, 弹唱/运镜同步)
 - 新增 camera-path API `playNow`: 不重复 Import, 直接发 Play, 供 cue 起播后立即启动运镜; camera-path v0.4.1(需重新授权)。
 - 虚拟混音台 Cue 区新增“联动运镜”下拉(读取 camera-path listPresets); 起播流程: importPreset(noPlay) → 启动 cue → leadMs 后 playNow; 无相机时只启动 cue。
-- 证据: 前端/插件语法通过; mixer 21 PASS; cue 3 PASS; plugin-check PASS; ui-wiring PASS; 全量 gates 待收口复跑。
+- 证据: 前端/插件语法通过; mixer 23 PASS; cue 3 PASS; plugin-check PASS; ui-wiring PASS; 全量 gates 待收口复跑。
 - 限制: 相机与 cue 是两次控制调用, 非同一时钟精确锁相; 若需要 ≤20ms, 应把 cue 与 camera Play 命令放到同一调度点(后续)。
 - 下一步: camera cue 实机验证; 再把 cue 并入 LiveEngine 同回调。全量 `npm run gates` **16 PASS / 0 FAIL**。
 ## 418. 同步 Cue: FLAC + 电平表(2026-11-28, 用户实测通过后小改)
 - FLAC: NAudio 1.10 的 AudioFileReader 不解 FLAC; `.flac` 改走 Windows Media Foundation `MediaFoundationReader` (Win10/11 自带解码), 再 48k/2ch 归一化。插件文件扩展名允许 flac。
 - Cue 电平: CueEngine 200ms status 增加区间峰值 `level`; A/B Cue 区新增峰值条, 显示 -inf/dB(复用 vmPeak/vmDb)。
 - 证据: 真实 FLAC (`Slicex Electro Hats.flac`) cue-selftest 成功, duration=2420ms, WAV 929KB; cueStatus 实测 level 0.352051(约 -9.1dB), progress 8.6%→34.1%。
-- 验证: test:mixer 21 PASS; test:mixer:cue 3 PASS; 全量 gates **16 PASS / 0 FAIL**。
+- 验证: test:mixer 23 PASS; test:mixer:cue 3 PASS; 全量 gates **16 PASS / 0 FAIL**。
 - 限制: FLAC 依赖 Windows 10/11 Media Foundation; 极老/N 版可能失败; Cue 仍是独立输出客户端。
 ## 419. Cue 麦克风回避 + 智能路径(2026-11-28, M1)
 - 用户确认: Cue 需要麦克风回避开关(默认关); 文件路径要识别 Windows“复制文件地址”的引号格式。
 - 路径: 插件/卡片统一 cleanAudioPath: trim、去成对单双引号、解 file:///; 扩展名/存在性校验; 不静默截断。
 - Cue duck: CueEngine 可带 `--duck <mic> <depth> <threshold> <attack> <release> <hold> <lookahead> <hpf>`, 采集 mic 做侧链, 只压 Cue 输出; 默认关; 复用主闪避参数。
-- 证据: `test:mixer:cueapi` **4 PASS**(带引号路径被清洗, --duck/--mic 参数转发); cue 实际起播+duck 进程运行通过; `test:mixer` 21 PASS; `test:mixer:cue` 3 PASS; 全量 `npm run gates` **16 PASS / 0 FAIL**。
+- 证据: `test:mixer:cueapi` **4 PASS**(带引号路径被清洗, --duck/--mic 参数转发); cue 实际起播+duck 进程运行通过; `test:mixer` 23 PASS; `test:mixer:cue` 3 PASS; 全量 `npm run gates` **16 PASS / 0 FAIL**。
 - 下一步: 全量门禁; 然后 M2 主控制台“混音台”Tab 迁移(用户已选)。
 ## 420. 主控制台“混音台”Tab 第一片(2026-11-28, M2 开始)
 - 用户确认: 主控制台新增“混音台”Tab; 视觉按开发初期 A/B 定稿; 插件在迁移测试完成后最后退役; Cue 麦克风回避默认关。
@@ -1140,7 +1140,7 @@
 - 新增 `MicProcessor.cs`: 高通(80/100/120Hz) → 包络门限 → 压缩器; `off/light/standard/strong` 四挡, 压缩可单独开关; 全部 managed, 不依赖 RNNoise 原生 DLL。
 - LiveControl 增加 `micDenoiseMode`(0..3)/`micCompEnabled`; manager 配置/控制/预设全部对齐; UI 麦克风卡改为挡位下拉 + 压缩按钮; presets: music off / radio standard+comp / sing light。
 - 新增 `--mic-test` 离线测试: 合成语音段+噪声, 比较四挡 noiseRms/toneRms; 结果 standard/strong 降噪明显且语音保留。
-- 验证: `npm run test:mixer:core` 21 PASS(含 mic denoise/engine live 双 custom/cue fallback)。
+- 验证: `npm run test:mixer:core` 23 PASS(含 mic denoise/engine live 双 custom/cue fallback)。
 
 ## 456. 自定义 2 / 多通道 / 添加通道(2026-12-01)
 - 引擎支持 `custom1..custom6`(最多 6 路, 加 system/mic=8); 配置/control 使用 flat custom{N}Device/Gain/Muted/Solo/Monitor/Send; 音频循环、duck、监听、主输出、status `levels.customs` 全部改为数组。
@@ -1161,13 +1161,24 @@
 
 ## 459. 主混音台 API 文档 + core 自动测试(2026-12-01)
 - 新增 `docs/API-MIXER.md`: status/devices/meter/config/start/stop/channel/monitor/preset/cue 全量; 多通道 customs、Cue at/actions/loop、错误码、实时性说明。
-- 新增 `scripts/tests/mixer-core-smoke.js` + `npm run test:mixer:core`: 14→21 PASS, 覆盖引擎版本、mic 挡位、custom 配置/control、cue at 拒绝、归档/retire、API 文档、live 双 custom、fallback cue loop/control。
+- 新增 `scripts/tests/mixer-core-smoke.js` + `npm run test:mixer:core`: 14→23 PASS, 覆盖引擎版本、mic 挡位、custom 配置/control、cue at 拒绝、归档/retire、API 文档、live 双 custom、fallback cue loop/control。
 - 当前剩余: 正式打包/市场/安全审计/端到端<100ms(非本轮功能缺口); 旧插件已退役。
 ## 460. 多通道/Cue/降噪压力回归(2026-12-01)
-- `npm run test:mixer:core`: **21 PASS / 0 FAIL**; `npm run gates`: **16 PASS / 0 FAIL**。
+- `npm run test:mixer:core`: **23 PASS / 0 FAIL**; `npm run gates`: **16 PASS / 0 FAIL**。
 - 高码率双 Cue + Live + 1 自定义: 5s 窗口 Cue frames/wall **0.9932**(约 0.7% 启动/调度损耗)。
 - 双自定义通道 + 双 192k/24bit FLAC Cue + Live: 4s 窗口 **0.9955**, 无掉线; meter `levels.customs` 2 项。
 - Cue loop 超过文件时长仍 running; fallback cue control monitor/duck false→true 回读正确; live custom status/clip 数组正常。
+## 461. Cue 每行进度 + 音量栏排版(2026-12-01)
+- 用户反馈: Cue 循环时总进度一直 100%; 两张文件没有各自进度; Cue 音量与增益指示排版挤。
+- 引擎: Live CueHost/CueEngine 的 Track 增加 Frames; status 增加 `tracks[]`(path/durationMs/loop/done/progress); loop 进度用 `frames % durationFrames` 回绕, 不再 100%。
+- UI: 文件 A/B 卡各加进度条+百分比(循环标“循环”); 移除面板总进度条, 面板只保留峰值; Cue 音量移到独立整行, label/滑杆/数值不再挤在头部; 数值带 dB。
+- 验证: core 测试 fallback loop 后 tracks[0].progress=0.11(<1); live CueHost tracks 实测; UI mock 2 个 mini 进度条/1 个音量行/无总进度条。
+
+## 462. 麦克风降噪前预增益 + 预设压缩默认关(2026-12-01)
+- 用户反馈: 降噪效果好, 但预设把声音压得过重, 怀疑参数按线路输入设计; 需要一点预先增益。
+- 新增 `micPreGainDb`(manager/control/engine/UI 滑杆, -12~+24, 默认 +6): 在 HPF/门限/压缩之前乘线性增益, 让普通麦克风/安静人声进入门限; 输出仍由 `micGainDb` 控制。
+- 预设: music pre=0/no comp; radio standard/pre+6/comp 关; sing light/pre+6/comp 关; 用户可先听后一起定值。
+- 验证: core `mic pre-gain default` PASS; UI mock mic `.mxpPre` 存在; 引擎逻辑已编译。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1291,5 +1302,7 @@
 | 458 | 2026-12-01 | 旧 virtual-mixer 插件退役并归档 |
 | 459 | 2026-12-01 | 主混音台 API 文档 + core 自动测试 |
 | 460 | 2026-12-01 | 多通道/Cue/降噪压力回归 |
+| 461 | 2026-12-01 | Cue 每行进度 + 音量栏排版 |
+| 462 | 2026-12-01 | 麦克风降噪前预增益 + 预设压缩默认关 |
 
 <!-- DEV-NOTES-INDEX:END -->

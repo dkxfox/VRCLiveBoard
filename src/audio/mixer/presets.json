@@ -7,7 +7,8 @@
       "micDenoise": false,
       "cueDuck": false,
       "micDenoiseMode": "off",
-      "micCompEnabled": false
+      "micCompEnabled": false,
+      "micPreGainDb": 0
     },
     "radio": {
       "duckEnabled": true,
@@ -21,14 +22,16 @@
       "duckLookaheadMs": 8,
       "sidechainHpfHz": 120,
       "micDenoiseMode": "standard",
-      "micCompEnabled": true
+      "micCompEnabled": false,
+      "micPreGainDb": 6
     },
     "sing": {
       "duckEnabled": false,
       "micDenoise": true,
       "cueDuck": false,
       "micDenoiseMode": "light",
-      "micCompEnabled": false
+      "micCompEnabled": false,
+      "micPreGainDb": 6
     }
   }
 }
