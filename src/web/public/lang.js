@@ -152,3 +152,6 @@ advTitle:'Advanced (usually untouched)', portsOsc:'OSC send port:', portsApply:'
 
 // camera-path Cue同步(2026-11-30)
 (function(){var N=JSON.parse("{\"zh-CN\":{\"cpCueSync\":\"跟随混音台 Cue\",\"cpCueSyncHint\":\"相机插件消费混音台的运镜同步信号\",\"cpCueSyncPreset\":\"同步预设\",\"cpCueSyncNone\":\"（未选择）\",\"cpCueSyncOff\":\"Cue 同步未启用\",\"cpCueSyncReady\":\"Cue 同步已预载\",\"cpCueSyncFail\":\"Cue 同步失败: \"},\"zh-TW\":{\"cpCueSync\":\"跟隨混音台 Cue\",\"cpCueSyncHint\":\"相機外掛消費混音台的運鏡同步訊號\",\"cpCueSyncPreset\":\"同步預設\",\"cpCueSyncNone\":\"（未選擇）\",\"cpCueSyncOff\":\"Cue 同步未啟用\",\"cpCueSyncReady\":\"Cue 同步已預載\",\"cpCueSyncFail\":\"Cue 同步失敗: \"},\"en\":{\"cpCueSync\":\"Follow mixer Cue\",\"cpCueSyncHint\":\"Camera plugin consumes the mixer camera-sync signal\",\"cpCueSyncPreset\":\"Sync preset\",\"cpCueSyncNone\":\"(none)\",\"cpCueSyncOff\":\"Cue sync disabled\",\"cpCueSyncReady\":\"Cue sync prepared\",\"cpCueSyncFail\":\"Cue sync failed: \"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();
+
+// meter overload
+(function(){var N=JSON.parse("{\"zh-CN\":{\"vmOverload\":\"过载\"},\"zh-TW\":{\"vmOverload\":\"過載\"},\"en\":{\"vmOverload\":\"OVER\"}}");for(var L in N){for(var k in N[L]){(window.VRCB_LANG[L]=window.VRCB_LANG[L]||{})[k]=N[L][k];}}})();

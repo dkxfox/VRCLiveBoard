@@ -229,11 +229,12 @@ internal static class LiveEngine
                         micDuckF[i] = micForDuck;
                         if (control.duckEnabled) ducked = duck.Process(music, micForDuck, out gain);
                         lastGain = gain;
-                        float mixed = masterMuted ? 0f : (ducked + (micSend ? micOut : 0f) * (float)micGain);
-                        mixed = (float)(mixed * masterGain);
+                        float mixedPre = masterMuted ? 0f : (ducked + (micSend ? micOut : 0f) * (float)micGain);
+                        mixedPre = (float)(mixedPre * masterGain);
+                        if (Math.Abs(mixedPre) > masterPeak) masterPeak = Math.Abs(mixedPre);
+                        float mixed = mixedPre;
                         if (mixed > 1f) mixed = 1f;
                         else if (mixed < -1f) mixed = -1f;
-                        if (Math.Abs(mixed) > masterPeak) masterPeak = Math.Abs(mixed);
                         if (control.monitorMaster) mon += mixed;
                         if (mon > 1f) mon = 1f; else if (mon < -1f) mon = -1f;
                         monF[i * Channels] = mon; monF[i * Channels + 1] = mon;
@@ -253,9 +254,10 @@ internal static class LiveEngine
                             }
                             float cv = (float)(raw * cue.Gain);
                             if (masterMuted) cv = 0f; else cv = (float)(cv * masterGain);
-                            outF[i] += cv;
+                            float cueMixPre = outF[i] + cv;
+                            if (Math.Abs(cueMixPre) > masterPeak) masterPeak = Math.Abs(cueMixPre);
+                            outF[i] = cueMixPre;
                             if (outF[i] > 1f) outF[i] = 1f; else if (outF[i] < -1f) outF[i] = -1f;
-                            if (Math.Abs(outF[i]) > masterPeak) masterPeak = Math.Abs(outF[i]);
                             if (control.monitorMaster || cue.Monitor)
                             {
                                 monF[i] += cv;
@@ -596,6 +598,7 @@ internal static class LiveEngine
         private long frames;
         private float gain = 1f;
         private double sys, mic, custom, master;
+        private bool sysClip, micClip, customClip, masterClip;
 
         public void Update(long f, float g, double s, double m, double c, double outPeak)
         {
@@ -607,6 +610,10 @@ internal static class LiveEngine
                 if (m > mic) mic = m;
                 if (c > custom) custom = c;
                 if (outPeak > master) master = outPeak;
+                if (s > 1.0) sysClip = true;
+                if (m > 1.0) micClip = true;
+                if (c > 1.0) customClip = true;
+                if (outPeak > 1.0) masterClip = true;
             }
         }
 
@@ -614,7 +621,7 @@ internal static class LiveEngine
         {
             long f;
             float g;
-            double s, m, c, outPeak;
+            double s, m, c, outPeak; bool sc, mc, cc, oc;
             lock (gate)
             {
                 f = frames;
@@ -623,11 +630,13 @@ internal static class LiveEngine
                 m = mic;
                 c = custom;
                 outPeak = master;
+                sc = sysClip; mc = micClip; cc = customClip; oc = masterClip;
                 sys = 0; mic = 0; custom = 0; master = 0;
+                sysClip = micClip = customClip = masterClip = false;
             }
             try
             {
-                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":true,\"frames\":" + f + ",\"duckGain\":" + CaptureTest.F(g) + ",\"levels\":{\"system\":" + CaptureTest.F(s) + ",\"mic\":" + CaptureTest.F(m) + ",\"custom\":" + CaptureTest.F(c) + ",\"master\":" + CaptureTest.F(outPeak) + "}}");
+                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":true,\"frames\":" + f + ",\"duckGain\":" + CaptureTest.F(g) + ",\"levels\":{\"system\":" + CaptureTest.F(s) + ",\"mic\":" + CaptureTest.F(m) + ",\"custom\":" + CaptureTest.F(c) + ",\"master\":" + CaptureTest.F(outPeak) + "},\"clips\":{\"system\":" + (sc ? "true" : "false") + ",\"mic\":" + (mc ? "true" : "false") + ",\"custom\":" + (cc ? "true" : "false") + ",\"master\":" + (oc ? "true" : "false") + "}}");
             }
             catch { }
         }
