@@ -1135,7 +1135,7 @@
 - 新增缺失检测面板: 渲染设备无 CABLE Input 或捕获设备无 CABLE Output 时自动显示; 含官方下载链接、管理员安装、重启、主输出/ VRChat 麦克风选择、防回授提示、重新检测按钮。
 - 顶部增加“CABLE 安装说明”按钮, 即使已安装也可随时打开面板; 外部链接只指向官方 https://vb-audio.com/Cable/, 由 Electron 现有 https-only 外链处理。
 - 重新检测复用 `/api/mixer/devices`, 检测到 CABLE 后自动隐藏面板并清空提示。
-- 验证: DOM 中 guide/help 均存在; 模拟显示内容 248px 高、官方链接正确; 三语键补齐; 全量 gates 待收口。
+- 验证: DOM 中 guide/help 均存在; 模拟显示内容 248px 高、官方链接正确; 三语键补齐; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `183b03f`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
