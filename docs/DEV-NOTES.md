@@ -1124,7 +1124,7 @@
 - 根因: 主输出峰值在 output 限幅后才统计, 永远 <=1; cue 叠加后也无法体现 >0dB。
 - 引擎: masterPeak 改为主输出/Cue 叠加的**预削波**峰值; StatusBox 增加 clips.system/mic/custom/master, 超过 1.0(0dBFS) 置位并在 status 写出; cue 叠加前单独测峰值。
 - UI: 通道卡/主输出卡增加红色 `过载` 标记; status clips 为真时显示并锁存 1.5s; 表量程仍 -20~+3dB, >+3 封顶, 数值/过载分别表达。
-- 验证: 0.6 峰值 tone + cue gain2 + master gain2 -> meter.master=2.3999(-? >0), clips.master=true; 全量 gates 待收口。
+- 验证: 0.6 峰值 tone + cue gain2 + master gain2 -> meter.master=2.3999(>0dB), clips.master=true; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `ac2a8f4`。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
