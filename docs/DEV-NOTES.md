@@ -1107,12 +1107,12 @@
 - Cue 行增益: 0~2 个文件实时增益走 `live-cue-control.txt` 的 `trackN=`; CueEngine 回退模式用 `cue-control.json` 的 `tracks[]`; `/api/mixer/cue/track-gain` 支持播放中调整。
 - Cue 行增益最小值改为 **-60dB = 静音**(UI 显示 -∞); LiveEngine/CueEngine 都将 <=-60 映射为 0. Cue 文件卡滑杆改为整宽约 376px; 全局 Cue 音量滑杆加宽到 150px; 文件卡/控制卡统一通道卡风格。
 - 验证: 主 control 中 systemGain/musicGain/micGainDb 同步; Cue track0=-60 后 live/fallback level=0; Cue 界面实测 2 张文件卡、增益滑杆宽 376px(整宽)。
-- 路由: 新增 `POST /api/mixer/cue/track-gain`; GPLUG/ROUTE 待收口。
+- 路由: 新增 `POST /api/mixer/cue/track-gain`; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `327f4b5`。
 ## 450. E9 运镜临时文件清理(2026-12-01)
 - 用户要求复核 E9: CameraPaths 不应残留 `_vrcliveboard_tmp_*`。
 - 原有逻辑只在预导入(ensurePresetFile)和 dispose 时清理; 手动停止/自然停止后 temp 仍会留到下一次导入。
 - 修复: `stopPlayback` 停止后执行 `cleanupTemps(pathsDir())`; 保持 dispose 清理兜底。
-- 实测: 选中预设预导入后 CameraPaths temp=1; 调 stop 后 temp=0; dispose 后=0。
+- 实测: 选中预设预导入后 CameraPaths temp=1; 调 stop 后 temp=0; dispose 后=0; 全量 gates 16 PASS / 0 FAIL。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
