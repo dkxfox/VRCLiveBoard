@@ -5,7 +5,9 @@
     "music": {
       "duckEnabled": false,
       "micDenoise": false,
-      "cueDuck": false
+      "cueDuck": false,
+      "micDenoiseMode": "off",
+      "micCompEnabled": false
     },
     "radio": {
       "duckEnabled": true,
@@ -17,12 +19,16 @@
       "duckReleaseMs": 600,
       "duckHoldMs": 650,
       "duckLookaheadMs": 8,
-      "sidechainHpfHz": 120
+      "sidechainHpfHz": 120,
+      "micDenoiseMode": "standard",
+      "micCompEnabled": true
     },
     "sing": {
       "duckEnabled": false,
-      "micDenoise": false,
-      "cueDuck": false
+      "micDenoise": true,
+      "cueDuck": false,
+      "micDenoiseMode": "light",
+      "micCompEnabled": false
     }
   }
 }

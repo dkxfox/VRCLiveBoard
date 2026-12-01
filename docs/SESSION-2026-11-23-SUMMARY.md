@@ -9,25 +9,25 @@
 - 主控制台已有 **“混音台”Tab**，页面 `src/web/public/mixer-page.js`。
 - 主程序持有引擎：`src/audio/mixer/engine/` + `src/audio/mixer-manager.js`。
 - 主 API：`/api/mixer/status|devices|config|channel|monitor|start|stop|meter|cue|cue/stop|cue/clear|cue/status|cue/gain|preset|pick-file|latency`。
-- Cue 与 Live 已同回调（Live 运行时）; 旧 `plugins/virtual-mixer` 仍保留，但主页面已不依赖它；插件引擎尚未同步 M/S/监听/降噪，**不要再用旧插件操作**。插件退役仍待办。
+- Cue 与 Live 已同回调（Live 运行时）; 旧 `plugins/virtual-mixer` 已退役归档，主页面/API 不再依赖。
 - 运镜已从混音台拆出(2026-11-30): 混音台 Cue 只发 `startedAt/leadMs`/DOM 事件; 运镜由独立 camera-path 功能负责。
 
 ## 1. 已完成功能
 
 ### 主混音台
-- 系统 / 麦克风 / 自定义 / 主输出 4 卡；A 横向通道条 + B-VU 两布局。
+- 系统 / 麦克风 / 自定义 1..6 / 主输出；动态卡片，支持“添加通道”；A 横向通道条 + B-VU 两布局。
 - B-VU 按 TEAC 实机参考：`-20/-10/-7/-5/-3/0/+3`、0~+3 红区、PEAK、约 4:3。
 - 设备选择、增益、M/S、通道“跳线”开关、通道监听、主输出增益/M 静音。
 - 独立监听输出选择；监听不受送线影响。
-- 麦克风降噪（NoiseGate 门控，实时开关；不是 RNNoise）。
+- 麦克风降噪 off/light/standard/strong（managed 高通/门限）+ 压缩开关。
 - 预设：音乐 / 电台 / 弹唱（当前只覆盖闪避/降噪）。
 - CABLE 检测提示；A/B 布局默认 B 并持久化；页面隐藏时轮询降频。
 
 ### Cue
 - 双文件同步、lead、麦克风回避、FLAC、峰值电平、进度。
 - Cue 监听（复用页面监听输出）、播放中实时音量（`cue-control.json`）。
-- 每行独立 `-24~+12dB` 增益 + 原生文件选择器（Electron；纯 Node 回 501）。
-- 运镜下拉有“不使用”；运镜联动仍是近似同步。
+- 每行独立 `-60~+12dB` 增益（-60=静音）+ 循环 + 原生文件选择器（Electron；纯 Node 回 501）。
+- 运镜同步仅发 cameraSync 信号；camera-path 独立消费，仍是近似同步。
 - CueEngine 已修复 Windows Sleep 粒度导致的变速：缓冲反馈供样 220ms。
 
 ### 主程序/后端
@@ -37,34 +37,34 @@
 
 ## 2. 验证与证据
 
-- `npm run gates`：**16 PASS / 0 FAIL**。
+- `npm run gates`：**16 PASS / 0 FAIL**；`npm run test:mixer:core`：**21 PASS / 0 FAIL**。
 - 高码率压力（Z:\\曲库，192kHz/24bit FLAC、598MB FLAC）：单/双 Cue 均 **1.00~1.01x** 实时。
 - 并发（Live + 双 192k Cue + 监听 + 麦克风/闪避/降噪）：Cue/Live 均 0.98~1.01x。
 - 低配置模拟（两进程固定 1 逻辑核 + BelowNormal）：仍 0.98~1.00x。
 - Cue 运行中音量：1→0.2 时 status level 0.29999→0.05999，PID 不变。
 - 主输出增益/M、送线、Cue 每行增益、预设均实测/代码检查通过。
-- 详细记录：DEV-NOTES **430–436**。
+- 详细记录：DEV-NOTES **430–459**。
 
 ## 3. 已知限制 / 风险
 
 - Cue 在 LiveEngine 运行时由 **CueHost 同一输出回调**混音；Cue duck 已生效；预设参数由 `src/audio/mixer/presets.json` 提供。
 - 运镜已不走插件 API；Cue 与运镜仍是近似同步，不是采样级锁定。
-- 麦克风降噪只有一个门限开关；没有 light/standard/strong、RNNoise、高通、压缩。
-- 只有 1 个自定义通道；计划里的 自定义 2 / 8 通道、“添加通道”未做。
-- Cue 没有 `at` 时间戳排程、loop、actions/channel 映射；CueEngine 独立回退模式的监听开关仍非实时。
+- 麦克风降噪已有 off/light/standard/strong(managed 高通/门限) + 压缩；RNNoise 原生 DLL 未引入。
+- 自定义通道已扩到 6(custom1..6，总 8)，支持添加通道；旧插件已退役归档。
+- Cue 已有 `at/loop/actions`；CueEngine 回退模式监听/回避已实时。
 - 文件选择器只在桌面 Electron 可用；Lite/Node 环境仍可手输路径。
 - 端到端 <100ms 未正式达标；CABLE 往返约 100–126ms，VRChat 内端到端未重新验收。
-- 旧 virtual-mixer 插件未退役；正式打包、插件市场包、安全审计未做。
-- 主页面二次开发 API 文档还没写；旧插件 API 与主 API 并存。
+- 旧 virtual-mixer 插件已退役并归档；正式打包、插件市场包、安全审计仍未做。
+- 主页面 API 文档已写 `docs/API-MIXER.md`；旧插件 API 已归档。
 
 ## 4. 下次优先做
 
 1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Cue 监听/duck/讲话闪避已实时，Cue 区卡片已重做; 各通道增益与 Cue 每行增益已实时(-60dB=静音); 运镜同步由 camera-path 插件独立消费 Cue 信号; 修复聊天框误发 SMTC app URL; 主输出监听包含 Cue; 电平表统一 -20~+3dB 并增加 >0dB 过载提示; 补 CABLE 安装引导; 开始/停止高亮与无跳线提示(固定占位); 预设改为 `src/audio/mixer/presets.json`。
 2. ~~运镜内部化~~（纠正: 不属于混音台; 混音台只发联动信号; 独立运镜功能仍待做）。
-3. 降噪完整挡位 + 高通 + mic 压缩 + 预设完善。
-4. 自定义 2 / 多通道与“添加通道”。
-5. Cue `at` 排程 / loop / actions；主 API 二次开发文档。
-6. virtual-mixer 插件退役、正式打包、安全审计、端到端 <100ms 验收。
+3. ~~降噪完整挡位 + 高通 + mic 压缩 + 预设完善~~（managed 实现完成；RNNoise 原生可选后续）。
+4. ~~自定义 2 / 多通道与添加通道~~（custom1..6 完成）。
+5. ~~Cue at/loop/actions；主 API 文档~~（完成）。
+6. ~~virtual-mixer 插件退役~~（完成）；正式打包、安全审计、端到端 <100ms 验收待做。
 
 ## 5. 关键入口
 

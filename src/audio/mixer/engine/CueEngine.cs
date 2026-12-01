@@ -21,6 +21,7 @@ internal static class CueEngine
         public string Path;
         public ISampleProvider Provider;
         public double Gain = 1.0;
+        public bool Loop;
         public bool Done;
         public long DurationMs;
     }
@@ -62,6 +63,8 @@ internal static class CueEngine
     private sealed class CueControl
     {
         public volatile float Gain = 1f;
+        public volatile bool Monitor = false;
+        public volatile bool Duck = false;
         public double[] TrackGains = new double[0];
         public double TrackGain(int i) { var g = TrackGains; return (i >= 0 && i < g.Length) ? g[i] : double.NaN; }
         public void Load(string path)
@@ -73,6 +76,10 @@ internal static class CueEngine
                 double v;
                 if (m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
                     Gain = (float)Math.Max(0.0, Math.Min(2.0, v));
+                var mm = Regex.Match(s, "\"monitor\"\\s*:\\s*(true|false)");
+                if (mm.Success) Monitor = mm.Groups[1].Value == "true";
+                var dm = Regex.Match(s, "\"duck\"\\s*:\\s*(true|false)");
+                if (dm.Success) Duck = dm.Groups[1].Value == "true";
                 var tm = Regex.Match(s, "\"tracks\"\\s*:\\s*\\[([^\\]]*)\\]");
                 if (tm.Success)
                 {
@@ -100,8 +107,15 @@ internal static class CueEngine
         {
             double gainDb;
             if (!double.TryParse(args[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out gainDb)) gainDb = 0;
-            tracks.Add(LoadTrack(args[i], gainDb));
-            i += 2;
+            var tr = LoadTrack(args[i], gainDb);
+            tr.Loop = false;
+            if (i + 2 < args.Length && (args[i + 2] == "1" || args[i + 2] == "0" || args[i + 2] == "true" || args[i + 2] == "false"))
+            {
+                tr.Loop = args[i + 2] == "1" || args[i + 2] == "true";
+                i += 3;
+            }
+            else i += 2;
+            tracks.Add(tr);
         }
         double cueGain = 1.0;
         string monitorId = "";
@@ -274,8 +288,24 @@ internal static class CueEngine
                             double cg = cueControl.TrackGain(ti);
                             if (!double.IsNaN(cg)) tr.Gain = cg <= -60.0 ? 0.0 : Math.Pow(10.0, cg / 20.0);
                             int got = ReadSome(tr.Provider, tmp, tmp.Length);
+                            if (got < tmp.Length && tr.Loop)
+                            {
+                                try
+                                {
+                                    tr.Provider = LoadTrack(tr.Path, 0).Provider;
+                                    int extra = 0;
+                                    while (got + extra < tmp.Length)
+                                    {
+                                        int n2 = tr.Provider.Read(tmp, got + extra, tmp.Length - got - extra);
+                                        if (n2 <= 0) break;
+                                        extra += n2;
+                                    }
+                                    got += extra;
+                                }
+                                catch { tr.Done = true; }
+                            }
                             for (int i = 0; i < got; i++) mix[i] += (float)(tmp[i] * tr.Gain);
-                            if (got < tmp.Length) tr.Done = true;
+                            if (got < tmp.Length && !tr.Loop) tr.Done = true;
                             anyTrack = true;
                         }
                         if (micSp != null) ReadSome(micSp, micF, micF.Length);
@@ -283,7 +313,7 @@ internal static class CueEngine
                         for (int i = 0; i < mix.Length; i += 2)
                         {
                             float ml = mix[i], mr = mix[i + 1];
-                            if (duckL != null)
+                            if (duckL != null && cueControl.Duck)
                             {
                                 float g1, g2;
                                 float micMono = (micF[i] + micF[i + 1]) * 0.5f;
@@ -301,7 +331,7 @@ internal static class CueEngine
                         var bytes = new byte[mix.Length * sizeof(float)];
                         Buffer.BlockCopy(mix, 0, bytes, 0, bytes.Length);
                         outBuf.AddSamples(bytes, 0, bytes.Length);
-                        if (monOut != null) monBuf.AddSamples(bytes, 0, bytes.Length);
+                        if (monOut != null && cueControl.Monitor) monBuf.AddSamples(bytes, 0, bytes.Length);
                         frames += mix.Length / Channels;
                         status.Update(frames, chunkPeak);
                         wroteChunk = true;

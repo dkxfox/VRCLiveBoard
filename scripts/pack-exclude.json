@@ -30,8 +30,7 @@
     "_removed-plugins",
     "_归档-2026-09",
     "assets\\motions",
-    "plugins\\virtual-mixer\\data",
-    "plugins\\virtual-mixer\\test"
+    "archive\\plugins\\virtual-mixer"
   ],
   "files": [
     "config.json",
@@ -74,7 +73,8 @@
     "GLOSSARY.md",
     "PLUGIN-DEV.md",
     "LIVETRANSLATE.md",
-    "RESEARCH.md"
+    "RESEARCH.md",
+    "API-MIXER.md"
   ],
   "forbiddenNamePatterns": [
     "\\.bak$",

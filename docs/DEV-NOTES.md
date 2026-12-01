@@ -1136,6 +1136,33 @@
 - 顶部增加“CABLE 安装说明”按钮, 即使已安装也可随时打开面板; 外部链接只指向官方 https://vb-audio.com/Cable/, 由 Electron 现有 https-only 外链处理。
 - 重新检测复用 `/api/mixer/devices`, 检测到 CABLE 后自动隐藏面板并清空提示。
 - 验证: DOM 中 guide/help 均存在; 模拟显示内容 248px 高、官方链接正确; 三语键补齐; 全量 `npm run gates` **16 PASS / 0 FAIL**; 已推送 `183b03f`。
+## 455. 麦克风降噪挡位 + 压缩器(2026-12-01)
+- 新增 `MicProcessor.cs`: 高通(80/100/120Hz) → 包络门限 → 压缩器; `off/light/standard/strong` 四挡, 压缩可单独开关; 全部 managed, 不依赖 RNNoise 原生 DLL。
+- LiveControl 增加 `micDenoiseMode`(0..3)/`micCompEnabled`; manager 配置/控制/预设全部对齐; UI 麦克风卡改为挡位下拉 + 压缩按钮; presets: music off / radio standard+comp / sing light。
+- 新增 `--mic-test` 离线测试: 合成语音段+噪声, 比较四挡 noiseRms/toneRms; 结果 standard/strong 降噪明显且语音保留。
+- 验证: `npm run test:mixer:core` 20 PASS(含 mic denoise/engine live 双 custom/cue fallback)。
+
+## 456. 自定义 2 / 多通道 / 添加通道(2026-12-01)
+- 引擎支持 `custom1..custom6`(最多 6 路, 加 system/mic=8); 配置/control 使用 flat custom{N}Device/Gain/Muted/Solo/Monitor/Send; 音频循环、duck、监听、主输出、status `levels.customs` 全部改为数组。
+- manager `customs` 数组为真源, 兼容旧 `customCaptureDevice/musicGain/customMuted...`(映射 custom1); `setChannel` 接受 `customs` 数组, 设备/数量变化运行中自动重启引擎; UI 动态卡片 + “添加通道”(最多 6)。
+- status 增加 `levels.customs` 与 `clips.customs`; UI 动态电平/过载映射。
+- 验证: core 测试 live engine 双 custom 通道 status 长度=2 + 控制更新; UI mock 2 卡 + 添加按钮无异常。
+
+## 457. Cue at/loop/actions + CueEngine 回退实时控制(2026-12-01)
+- API 支持 `actions` 数组、`at`(epoch ms, 过去返回 CUE_AT_PAST)、每文件 `loop`; files/actions 等价; 返回 loops。
+- Live CueHost 文件行 `base64|gain|loop`, EOF 重新 LoadTrack 循环; CueEngine 同样; UI 文件卡增加循环开关、控制卡增加 at(ms)。
+- CueEngine 回退模式增加 `monitor`/`duck` 控制字段, 100ms 轮询; manager setCueFlags/setCueGain/setCueTrackGain 同时写 Live 行控制或 fallback JSON; 回退监听/回避现在可实时切换。
+- 验证: core 测试 fallback cue actions+at+loop 持续运行; 控制 JSON monitor/duck false→true; live cue loop status running。
+
+## 458. 旧 virtual-mixer 插件退役并归档(2026-12-01)
+- `plugins/virtual-mixer` 删除, 源码/引擎/测试/许可整体移到 `archive/plugins/virtual-mixer/`, 加 README-ARCHIVE; 不参与扫描/打包。
+- 删除 `app.js` 内旧 `plgVirtualMixer` 卡片代码; 删除旧 test:mixer* 脚本, 改为主程序 `npm run test:mixer:core`; pack-exclude 排除 archive。
+- 主路径仍为 manager + `src/audio/mixer/engine`; NAudio/许可路径更新到主引擎。
+
+## 459. 主混音台 API 文档 + core 自动测试(2026-12-01)
+- 新增 `docs/API-MIXER.md`: status/devices/meter/config/start/stop/channel/monitor/preset/cue 全量; 多通道 customs、Cue at/actions/loop、错误码、实时性说明。
+- 新增 `scripts/tests/mixer-core-smoke.js` + `npm run test:mixer:core`: 14→20 PASS, 覆盖引擎版本、mic 挡位、custom 配置/control、cue at 拒绝、归档/retire、API 文档、live 双 custom、fallback cue loop/control。
+- 当前剩余: 正式打包/市场/安全审计/端到端<100ms(非本轮功能缺口); 旧插件已退役。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1253,5 +1280,10 @@
 | 452 | 2026-12-01 | 电平表过载提示(>0dB) + 主表预削波峰值 |
 | 453 | 2026-12-01 | 修复主输出卡没有过载标记 |
 | 454 | 2026-12-01 | 混音台补 CABLE 安装引导 |
+| 455 | 2026-12-01 | 麦克风降噪挡位 + 压缩器 |
+| 456 | 2026-12-01 | 自定义 2 / 多通道 / 添加通道 |
+| 457 | 2026-12-01 | Cue at/loop/actions + CueEngine 回退实时控制 |
+| 458 | 2026-12-01 | 旧 virtual-mixer 插件退役并归档 |
+| 459 | 2026-12-01 | 主混音台 API 文档 + core 自动测试 |
 
 <!-- DEV-NOTES-INDEX:END -->

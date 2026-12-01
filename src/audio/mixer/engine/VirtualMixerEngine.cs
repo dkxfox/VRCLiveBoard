@@ -38,6 +38,7 @@ internal static class Program
             if (args[0] == "--probe-captures") return ProbeCaptures.Run(args);
             if (args[0] == "--run") return LiveEngine.Run(args);
             if (args[0] == "--latency-test") return LatencyTest.Run(args);
+            if (args[0] == "--mic-test" && args.Length >= 2) return MicTest.Run(args[1]);
             if (args[0] == "--cue") return CueEngine.Run(args);
             if (args[0] == "--cue-selftest") return CueEngine.SelfTest(args);
             Usage();
@@ -63,6 +64,7 @@ internal static class Program
         Console.Error.WriteLine("  --probe-captures <seconds> [result.json]");
         Console.Error.WriteLine("  --run <config.json>");
         Console.Error.WriteLine("  --latency-test [seconds] [result.json]");
+        Console.Error.WriteLine("  --mic-test <result.json>");
         Console.Error.WriteLine("  --cue <output> <leadMs> <status> <file1> <gainDb1> ...");
         Console.Error.WriteLine("  --cue-selftest <out.wav> <result.json> <file1> [file2] ...");
     }
