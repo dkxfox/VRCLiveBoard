@@ -50,6 +50,15 @@ ok('mic pre-gain default', manager.getConfig().micPreGainDb === 6, JSON.stringif
 manager.setChannel({ customs: [{ captureDevice: 'c', gain: 0.2, muted: false, solo: false, monitor: false, send: true }], micDenoiseMode: 'strong', micCompEnabled: true });
 ok('customs update', manager.getConfig().customs.length === 1 && manager.getConfig().customs[0].captureDevice === 'c', JSON.stringify(manager.getConfig().customs));
 ok('mic mode control', manager._control().micDenoiseMode === 3 && manager._control().micCompEnabled === true, JSON.stringify(manager._control()));
+// 0 是合法值，不能被 `|| 默认值` 静默改写（2026-12-17 收口回归）。
+const zeroManager = new MixerManager({ config: { mixer: {} }, save() {}, logger: { warn() {}, info() {}, error() {} } });
+const zeroCfg = zeroManager.setConfig({ micGainDb: 0, systemGain: 0, musicGain: 0, cueGain: 0, cueLeadMs: 0 });
+const zeroCtl = zeroManager._control();
+const nullMicGain = zeroManager.setConfig({ micGainDb: null }).micGainDb;
+ok('zero mic gain preserved', zeroCfg.micGainDb === 0 && zeroCtl.micGainDb === 0 && nullMicGain === 4, JSON.stringify({ cfg: zeroCfg.micGainDb, ctl: zeroCtl.micGainDb, nullFallback: nullMicGain }));
+ok('zero system/music/cue gain preserved', zeroCfg.systemGain === 0 && zeroCfg.musicGain === 0 && zeroCfg.cueGain === 0 && zeroCtl.systemGain === 0 && zeroCtl.musicGain === 0, JSON.stringify({ system: zeroCfg.systemGain, music: zeroCfg.musicGain, cue: zeroCfg.cueGain }));
+ok('zero cue lead preserved', zeroCfg.cueLeadMs === 0, JSON.stringify(zeroCfg.cueLeadMs));
+zeroManager.dispose();
 (async () => {
   try {
     await manager.cue({ files: [{ path: path.join(root, 'README.md'), gainDb: 0 }], at: Date.now() - 1000 });

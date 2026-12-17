@@ -101,7 +101,9 @@ class MixerManager {
     c.micCompEnabled = !!c.micCompEnabled;
     c.micDenoise = c.micDenoiseMode !== 'off';
     c.enabled = !!c.enabled;
-    c.micGainDb = clamp(c.micGainDb, -24, 24) || 4;
+    var _micGain = c.micGainDb;
+    c.micGainDb = (_micGain === null || _micGain === undefined || _micGain === '') ? 4 : clamp(_micGain, -24, 24);
+    if (c.micGainDb === null) c.micGainDb = 4;
     c.micPreGainDb = clamp(c.micPreGainDb, -12, 24); if (c.micPreGainDb === null) c.micPreGainDb = 6;
     c.musicGain = clamp(c.musicGain, 0, 2); if (c.musicGain === null) c.musicGain = 0.72;
     c.systemGain = clamp(c.systemGain, 0, 2); if (c.systemGain === null) c.systemGain = 1;
@@ -407,6 +409,8 @@ class MixerManager {
       if (atMs < Date.now() - 50) throw new Error('CUE_AT_PAST');
       leadMs = Math.max(0, Math.min(5000, atMs - Date.now()));
     }
+    if (!isFinite(leadMs)) leadMs = c.cueLeadMs;
+    leadMs = Math.max(0, Math.min(5000, leadMs));
     var useCueMonitor = !!(args.monitor || c.cueMonitor);
     var useCueCameraSync = !!(args.cameraSync || c.cueCameraSync);
     var useCueDuck = !!(args.duck || c.cueDuck);
@@ -489,4 +493,4 @@ class MixerManager {
   dispose() { this.stop(); this.stopCue(); }
 }
 
-module.exports = { MixerManager: MixerManager };
+module.exports = { MixerManager: MixerManager, DEFAULTS: DEFAULTS };

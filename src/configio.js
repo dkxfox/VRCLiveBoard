@@ -53,4 +53,68 @@ function applyInPlace(target, src) {
   return target;
 }
 
-module.exports = { loadConfig: loadConfig, writeConfigAtomic: writeConfigAtomic, safeParse: safeParse, applyInPlace: applyInPlace };
+// 退役插件配置清理(2026-12-17): 旧 plugins/virtual-mixer 已归档, 混音台改由主程序
+// src/audio/mixer-manager.js + config.mixer 段承载。旧 config.json 里残留在 pluginApprovals /
+// pluginEnabled / plugins 三处的 virtual-mixer, 会让启动时反复尝试自动启用一个不存在的插件
+// ("[插件] 自动启用失败 virtual-mixer: 插件不存在")。
+// 只清这个确定退役的 id; 其它插件(包括未知第三方)与其它配置一律原样保留。
+const RETIRED_PLUGIN_ID = 'virtual-mixer';
+
+// 纯函数: 不改入参, 返回 { changed, removed, config }。
+// removed 是移除计数: approvals = 授权记录数(0/1), enabled = 启用列表移除项数, settings = 插件设置数(0/1)。
+function pruneRetiredPluginConfig(config) {
+  const removed = { approvals: 0, enabled: 0, settings: 0 };
+  const result = { changed: false, removed: removed, config: config };
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return result;
+  let next = null;
+  const out = function () { if (!next) next = Object.assign({}, config); return next; };
+
+  // 1) pluginApprovals.virtual-mixer(授权记录)
+  const approvals = Object.prototype.hasOwnProperty.call(config, 'pluginApprovals') ? config.pluginApprovals : null;
+  if (approvals && typeof approvals === 'object' && !Array.isArray(approvals) && Object.prototype.hasOwnProperty.call(approvals, RETIRED_PLUGIN_ID)) {
+    const copy = Object.assign({}, approvals);
+    delete copy[RETIRED_PLUGIN_ID];
+    out().pluginApprovals = copy;
+    removed.approvals = 1;
+  }
+
+  // 2) pluginEnabled 里的 "virtual-mixer"(只按精确 id 过滤, 不动相似名/其它插件, 保留原顺序与重复项)
+  if (Object.prototype.hasOwnProperty.call(config, 'pluginEnabled') && Array.isArray(config.pluginEnabled)) {
+    const kept = config.pluginEnabled.filter(function (id) {
+      if (id === RETIRED_PLUGIN_ID) { removed.enabled++; return false; }
+      return true;
+    });
+    if (kept.length !== config.pluginEnabled.length) out().pluginEnabled = kept;
+  }
+
+  // 3) plugins.virtual-mixer(旧插件自己的设置; 主程序混音台配置在 mixer 段, 不在这里)
+  const plugins = Object.prototype.hasOwnProperty.call(config, 'plugins') ? config.plugins : null;
+  if (plugins && typeof plugins === 'object' && !Array.isArray(plugins) && Object.prototype.hasOwnProperty.call(plugins, RETIRED_PLUGIN_ID)) {
+    const copy = Object.assign({}, plugins);
+    delete copy[RETIRED_PLUGIN_ID];
+    out().plugins = copy;
+    removed.settings = 1;
+  }
+
+  if (next) { result.changed = true; result.config = next; }
+  return result;
+}
+
+// 启动迁移入口: 清理 + 原子写回 config.json + 说明日志; 返回(可能已清理的)配置。
+// 无残留时不写文件、不记日志(整个迁移只在首次启动出现一条 INFO); 写回失败不拦启动, 下次再试。
+function migrateRetiredPluginConfig(configPath, config, logger) {
+  const r = pruneRetiredPluginConfig(config);
+  if (!r.changed) return config;
+  let saveError = null;
+  try { writeConfigAtomic(configPath, r.config); } catch (e) { saveError = e; }
+  try {
+    if (saveError) {
+      if (logger && logger.warn) logger.warn('[配置] 已清理退役插件 ' + RETIRED_PLUGIN_ID + ' 的内存残留, 但写回 config.json 失败(下次启动重试): ' + ((saveError && saveError.message) || saveError));
+    } else if (logger && logger.info) {
+      logger.info('[配置] 已清理退役插件 ' + RETIRED_PLUGIN_ID + ' 的残留配置(授权 ' + r.removed.approvals + ' / 启用 ' + r.removed.enabled + ' / 插件设置 ' + r.removed.settings + ')并写回 config.json; 旧插件已归档, 混音台改由主程序 mixer 段承载');
+    }
+  } catch (e) { /* 日志失败不影响启动: 迁移已在内存生效, 写回结果以 saveError 为准 */ }
+  return r.config;
+}
+
+module.exports = { loadConfig: loadConfig, writeConfigAtomic: writeConfigAtomic, safeParse: safeParse, applyInPlace: applyInPlace, pruneRetiredPluginConfig: pruneRetiredPluginConfig, migrateRetiredPluginConfig: migrateRetiredPluginConfig, RETIRED_PLUGIN_ID: RETIRED_PLUGIN_ID };

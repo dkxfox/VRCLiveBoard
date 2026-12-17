@@ -90,18 +90,22 @@ class Dictation {
       return;
     }
     if (this.proc) return;
+    this.lastError = null;
     if (!fs.existsSync(this.helper)) { this.lastError = '找不到听写助手: ' + this.helper; this.logger.warn('[听写] ' + this.lastError); return; }
     const self = this;
     try { fs.mkdirSync(path.dirname(this.cmdFile), { recursive: true }); fs.writeFileSync(this.cmdFile, '', 'utf8'); } catch (e) {}
     const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', this.helper, '-CommandFile', this.cmdFile];
     if (this.cfg.culture) args.push('-Culture', this.cfg.culture);
-    try { this.proc = spawn('powershell.exe', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); }
+    let child = null;
+    try { child = spawn('powershell.exe', args, { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }); this.proc = child; }
     catch (e) { this.lastError = '启动听写助手失败: ' + e.message; this.logger.warn('[听写] ' + this.lastError); return; }
-    this.rl = readline.createInterface({ input: this.proc.stdout });
-    this.rl.on('line', function (line) { self.readLine(line); });
-    this.proc.stderr.on('data', function (d) { const s = String(d).trim(); if (s) self.logger.warn('[听写] 助手 stderr: ' + s.slice(0, 200)); });
-    this.proc.on('exit', function (code) {
+    this.rl = readline.createInterface({ input: child.stdout });
+    // 只认「当前这个助手」的 stdout: 换引擎时旧 proc 迟到的 status 不能改写新引擎的 ready/recognizer
+    this.rl.on('line', function (line) { if (self.proc === child) self.readLine(line); });
+    child.stderr.on('data', function (d) { const s = String(d).trim(); if (s) self.logger.warn('[听写] 助手 stderr: ' + s.slice(0, 200)); });
+    child.on('exit', function (code) {
       self.logger.info('[听写] 助手已退出(code=' + code + ')');
+      if (self.proc !== child) return;   // 旧助手(已换掉)的 exit 不能清掉新助手的状态
       self.proc = null; self.ready = false; self.available = false; self.listening = false;
     });
   }
@@ -220,11 +224,16 @@ class Dictation {
     try { fs.appendFileSync(this.cmdFile, String(cmd) + '\n', 'utf8'); } catch (e) { this.logger.warn('[听写] 写命令失败: ' + e.message); }
   }
   closeHelper() {
-    if (!this.proc) return;
     const p = this.proc;
-    this.writeCmd('quit');
-    setTimeout(function () { try { if (p && !p.killed) p.kill(); } catch (e) {} }, 700);
-    this.proc = null; this.ready = false; this.listening = false;
+    if (p) {
+      this.writeCmd('quit');
+      setTimeout(function () { try { if (p && !p.killed) p.kill(); } catch (e) {} }, 700);
+      this.proc = null; this.rl = null;
+    }
+    // 旧实现在没有 proc(stub/livetranslate) 时直接 return, 于是换到 sapi 后 ready/available/recognizer
+    // 还停在 stub(测试用)。轮询会立刻读到 stale ready, 不等 SAPI 助手真正就绪(本机冷启动约 2.5 秒)就发命令。
+    this.ready = false; this.available = false; this.listening = false;
+    this.recognizer = null; this.lastError = null;
   }
   close() { clearTimeout(this._stubTimer); this.listening = false; this.closeHelper(); }
 }

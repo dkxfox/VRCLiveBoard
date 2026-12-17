@@ -624,8 +624,15 @@ async function req(p, opt) { const t = Date.now(); const r = await fetch(BASE + 
       await req('/api/triggers/simulate', { method: 'POST', body: JSON.stringify({ param: 'GestureRight', value: 0 }) });
       await waitMs(420);
     }
-    await waitMs(900);
-    const cmds1 = (JSON.parse((await req('/api/triggers')).body.toString('utf8')).asr || {}).cmds || 0;
+    // 助手回带 cmd 的状态行才计入 cmds(是"助手执行过"的证据, 不是 Node 写出去的计数)。
+    // 本机 SAPI 识别器的 RecognizeAsyncStop() 会等当前识别收尾, 实测每条 stop 把助手循环阻塞 2~3 秒,
+    // 3 轮 6 条命令全部执行完要 7~9 秒 —— 固定等 900ms 会把"慢"误判成"丢命令"(2026-12-17 笔记本实测)。
+    // 这里按"最终是否全部执行"轮询(超时 20 秒), 不假设执行速度; 命令通道若真的丢命令, 怎么等都到不了 6。
+    let cmds1 = cmds0;
+    for (let i = 0; i < 40 && cmds1 - cmds0 < 6; i++) {
+      await waitMs(500);
+      cmds1 = (JSON.parse((await req('/api/triggers')).body.toString('utf8')).asr || {}).cmds || 0;
+    }
     ok(cmds1 - cmds0 >= 6, '听写: 命令通道不丢命令(3 轮握拳/松开共执行 ' + (cmds1 - cmds0) + ' 条命令, 旧实现会丢)');
     // LiveTranslate 引擎(识别层②, 2026-09-28): 用假转写文件验证"按新增行取原文"这条链路
     const os2 = require('os'), path2 = require('path'), fs2 = require('fs');

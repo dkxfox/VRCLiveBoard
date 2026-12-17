@@ -662,8 +662,13 @@ internal static class LiveEngine
                         if (ti > 0) tracksJson.Append(',');
                         var ct = c.Tracks[ti];
                         long durFrames = (long)Math.Round(ct.DurationMs * Rate / 1000.0);
-                        double tp = durFrames > 0 ? (ct.Frames % durFrames) / (double)durFrames : 0.0;
-                        if (!ct.Loop && tp > 1.0) tp = 1.0;
+                        double tp = 0.0;
+                        if (durFrames > 0)
+                        {
+                            tp = ct.Loop ? (ct.Frames % durFrames) / (double)durFrames : ct.Frames / (double)durFrames;
+                            if (!ct.Loop) tp = Math.Max(0.0, Math.Min(1.0, tp));
+                        }
+                        if (ct.Done && !ct.Loop) tp = 1.0;
                         tracksJson.Append("{\"path\":\"").Append(CaptureTest.J(ct.Path)).Append("\",\"durationMs\":").Append(ct.DurationMs).Append(",\"loop\":").Append(ct.Loop ? "true" : "false").Append(",\"done\":").Append(ct.Done ? "true" : "false").Append(",\"progress\":").Append(CaptureTest.F(tp)).Append('}');
                     }
                 }

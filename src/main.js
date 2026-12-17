@@ -29,7 +29,11 @@ async function main() {
   const configPath = path.join(__dirname, '..', 'config.json');
   const configio = require('./configio');
   // 配置损坏不炸: config.json -> .bak -> config.default.json 兜底链(日志警告)
-  const config = configio.loadConfig(configPath, path.join(__dirname, '..', 'config.default.json'), logger);
+  let config = configio.loadConfig(configPath, path.join(__dirname, '..', 'config.default.json'), logger);
+  // 退役插件清理(2026-12-17): 旧 plugins/virtual-mixer 已归档, 混音台改由主程序 mixer 段承载。
+  // 旧配置残留在 pluginApprovals / pluginEnabled / plugins 的 virtual-mixer 会让启动时反复
+  // "自动启用失败: 插件不存在"; 有残留时清掉这三处并原子写回一次(仅首次记一条 INFO), 其它插件原样保留。
+  config = configio.migrateRetiredPluginConfig(configPath, config, logger);
   // 插件安全策略默认档(F-20260903-01): 缺键兜底, 老配置无缝升级; /api/security(一级)可切换收紧档
   config.plugins = config.plugins || {};
   config.plugins.security = Object.assign({ networkPolicy: 'whitelist', processPolicy: 'consent', fsWritePolicy: 'sandbox', fsReadPolicy: 'self', aiPolicy: 'allow' }, config.plugins.security || {});

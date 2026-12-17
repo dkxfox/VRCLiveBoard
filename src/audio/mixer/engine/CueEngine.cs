@@ -56,8 +56,13 @@ internal static class CueEngine
                         if (ti > 0) tracksJson.Append(',');
                         var tr = list[ti];
                         long durFrames = (long)Math.Round(tr.DurationMs * Rate / 1000.0);
-                        double tp = durFrames > 0 ? (tr.Frames % durFrames) / (double)durFrames : 0.0;
-                        if (!tr.Loop && tp > 1.0) tp = 1.0;
+                        double tp = 0.0;
+                        if (durFrames > 0)
+                        {
+                            tp = tr.Loop ? (tr.Frames % durFrames) / (double)durFrames : tr.Frames / (double)durFrames;
+                            if (!tr.Loop) tp = Math.Max(0.0, Math.Min(1.0, tp));
+                        }
+                        if (tr.Done && !tr.Loop) tp = 1.0;
                         tracksJson.Append("{\"path\":\"").Append(CaptureTest.J(tr.Path)).Append("\",\"durationMs\":").Append(tr.DurationMs).Append(",\"loop\":").Append(tr.Loop ? "true" : "false").Append(",\"done\":").Append(tr.Done ? "true" : "false").Append(",\"progress\":").Append(CaptureTest.F(tp)).Append('}');
                     }
                 }
@@ -309,7 +314,6 @@ internal static class CueEngine
                             double cg = cueControl.TrackGain(ti);
                             if (!double.IsNaN(cg)) tr.Gain = cg <= -60.0 ? 0.0 : Math.Pow(10.0, cg / 20.0);
                             int got = ReadSome(tr.Provider, tmp, tmp.Length);
-                            tr.Frames += Math.Max(0, got / Channels);
                             if (got < tmp.Length && tr.Loop)
                             {
                                 try
@@ -326,6 +330,7 @@ internal static class CueEngine
                                 }
                                 catch { tr.Done = true; }
                             }
+                            tr.Frames += Math.Max(0, got / Channels);
                             for (int i = 0; i < got; i++) mix[i] += (float)(tmp[i] * tr.Gain);
                             if (got < tmp.Length && !tr.Loop) tr.Done = true;
                             anyTrack = true;

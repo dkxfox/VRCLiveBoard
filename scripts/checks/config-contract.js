@@ -72,5 +72,97 @@ for (const k of Object.keys(PLUGIN_SEC_ENUMS)) {
 }
 if (!psBad) say('OK', '插件安全策略默认档合规(whitelist/consent/sandbox/self)');
 
+// 7. 主程序混音台默认段(2026-12-17): config.default 曾漏 mixer.* -> GCONF 4 条 WARN;
+//    默认值必须与 src/audio/mixer-manager.js DEFAULTS / _normalize() 的 customs 形状一致, 且是"安全默认":
+//    不预置用户设备/偏好, 不自动启用/不监听, systemCaptureDevice=__none__(防回授), 三路发送默认开(避免升级后无声)。
+const MIXER_DEFAULTS = require(path.join(ROOT, 'src', 'audio', 'mixer-manager.js')).DEFAULTS;
+const MIXER_CUSTOM_DEFAULT = { captureDevice: '', gain: 0.72, muted: false, solo: false, monitor: false, send: true };
+let mxBad = 0;
+const mx = def.mixer;
+if (!mx || typeof mx !== 'object' || Array.isArray(mx)) { say('FAIL', 'config.default 缺 mixer 默认段'); mxBad++; }
+else {
+  for (const k of Object.keys(MIXER_DEFAULTS)) {
+    if (mx[k] === undefined) { say('FAIL', 'mixer 缺默认键 ' + k); mxBad++; }
+    else if (mx[k] !== MIXER_DEFAULTS[k]) { say('FAIL', 'mixer.' + k + ' 默认应为 ' + JSON.stringify(MIXER_DEFAULTS[k]) + ', 现为 ' + JSON.stringify(mx[k])); mxBad++; }
+  }
+  for (const k of Object.keys(mx)) {
+    if (k !== 'customs' && !Object.prototype.hasOwnProperty.call(MIXER_DEFAULTS, k)) { say('FAIL', 'mixer 含 DEFAULTS 之外的多余键: ' + k); mxBad++; }
+  }
+  if (!Array.isArray(mx.customs) || !mx.customs.length) { say('FAIL', 'mixer.customs 至少要有 1 个空设备默认项'); mxBad++; }
+  else {
+    const c0 = mx.customs[0] || {};
+    for (const k of Object.keys(MIXER_CUSTOM_DEFAULT)) {
+      if (c0[k] !== MIXER_CUSTOM_DEFAULT[k]) { say('FAIL', 'mixer.customs[0].' + k + ' 应为 ' + JSON.stringify(MIXER_CUSTOM_DEFAULT[k]) + ', 现为 ' + JSON.stringify(c0[k])); mxBad++; }
+    }
+    mx.customs.forEach(function (c, i) {
+      if (!c || typeof c.captureDevice !== 'string' || c.captureDevice !== '') { say('FAIL', 'mixer.customs[' + i + '] 不得预置用户设备名(应为空串)'); mxBad++; }
+      else if (c.send !== true) { say('FAIL', 'mixer.customs[' + i + '].send 应默认 true'); mxBad++; }
+    });
+  }
+}
+if (!mxBad) say('OK', 'mixer 默认段齐全且与 DEFAULTS 一致(设备空 / layout B / preset custom / 不自动启用 / send true)');
+
+// 8. 退役插件配置清理(2026-12-17): virtual-mixer 已归档, 旧配置在 pluginApprovals / pluginEnabled / plugins
+//    三处残留会让启动反复报"自动启用失败: 插件不存在"。只清这个精确 id; 其它插件(含未知第三方)与其它配置原样保留。
+const configio = require(path.join(ROOT, 'src', 'configio.js'));
+const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
+let mgBad = 0;
+const legacy = {
+  osc: { host: '127.0.0.1', port: 9000 },
+  pluginApprovals: { 'virtual-mixer': { hash: 'old', at: 1 }, 'camera-path': { hash: 'keep', at: 2 }, 'third-party-x': { hash: 'keep', at: 3 } },
+  pluginEnabled: ['friend-welcome', 'virtual-mixer', 'camera-path', 'virtual-mixer-lite', 'virtual-mixer', 'third-party-x'],
+  plugins: { 'virtual-mixer': { micGainDb: 4 }, security: { networkPolicy: 'whitelist' }, 'camera-path': { preset: 'a' }, 'third-party-x': { custom: true } },
+  mixer: { layout: 'B' },
+  other: { nested: [1, 2, 3] }
+};
+const legacyBefore = JSON.stringify(legacy);
+const r = configio.pruneRetiredPluginConfig(legacy);
+if (!(r && r.changed === true)) { say('FAIL', '迁移: 有 virtual-mixer 残留时应 changed=true'); mgBad++; }
+if (JSON.stringify(legacy) !== legacyBefore) { say('FAIL', '迁移: 纯函数不得修改入参'); mgBad++; }
+if (JSON.stringify(r.config.pluginApprovals) !== JSON.stringify({ 'camera-path': { hash: 'keep', at: 2 }, 'third-party-x': { hash: 'keep', at: 3 } })) { say('FAIL', '迁移: 只清 pluginApprovals.virtual-mixer, 保留其它/未知插件授权'); mgBad++; }
+if (JSON.stringify(r.config.pluginEnabled) !== JSON.stringify(['friend-welcome', 'camera-path', 'virtual-mixer-lite', 'third-party-x'])) { say('FAIL', '迁移: pluginEnabled 只移除精确的 virtual-mixer, 保留顺序、相似名与其它插件'); mgBad++; }
+if (hasOwn(r.config.plugins, 'virtual-mixer') || !r.config.plugins.security || !r.config.plugins['camera-path'] || !r.config.plugins['third-party-x']) { say('FAIL', '迁移: 只清 plugins.virtual-mixer, 保留其它/未知第三方设置'); mgBad++; }
+if (r.config.mixer !== legacy.mixer || r.config.other !== legacy.other || r.config.osc !== legacy.osc) { say('FAIL', '迁移: 其它配置段应原样保留'); mgBad++; }
+const r2 = configio.pruneRetiredPluginConfig(r.config);
+if (!(r2.changed === false && r2.config === r.config)) { say('FAIL', '迁移: 再跑一次必须幂等(changed=false 且原样返回)'); mgBad++; }
+const onlyA = configio.pruneRetiredPluginConfig({ pluginApprovals: { 'virtual-mixer': { hash: 'x' } } });
+const onlyE = configio.pruneRetiredPluginConfig({ pluginEnabled: ['virtual-mixer'] });
+const onlyP = configio.pruneRetiredPluginConfig({ plugins: { 'virtual-mixer': {} } });
+if (!(onlyA.changed && onlyE.changed && onlyP.changed)) { say('FAIL', '迁移: pluginApprovals / pluginEnabled / plugins 单独残留时应分别触发清理'); mgBad++; }
+if (Object.keys(onlyA.config.pluginApprovals).length !== 0 || onlyE.config.pluginEnabled.length !== 0 || Object.keys(onlyP.config.plugins).length !== 0) { say('FAIL', '迁移: 只剩 virtual-mixer 时清空后应保留空对象/空数组'); mgBad++; }
+const clean = { osc: { port: 9000 }, pluginApprovals: { 'third-party-x': {} }, pluginEnabled: ['friend-welcome'], plugins: { 'third-party-x': {} } };
+const cleanBefore = JSON.stringify(clean);
+const rc = configio.pruneRetiredPluginConfig(clean);
+if (!(rc.changed === false && rc.config === clean && JSON.stringify(clean) === cleanBefore)) { say('FAIL', '迁移: 无残留时不得改配置/标记 changed'); mgBad++; }
+if (!mgBad) say('OK', '退役插件迁移: 只清 virtual-mixer 三处残留, 保留其它/未知插件与配置, 幂等');
+
+// 9. 迁移落盘 + 日志一次(2026-12-17): 在系统临时目录模拟旧 config.json -> 首次启动清理并写回一条 INFO;
+//    第二次启动不再写、不再记日志。不接触真实 config.json。
+let mgLogBad = 0;
+let tmpDir = '';
+try {
+  const os = require('os');
+  tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vrclb-gconf-'));
+  const tmpCfg = path.join(tmpDir, 'config.json');
+  const logs = { info: [], warn: [] };
+  const fakeLogger = { info: (m) => logs.info.push(String(m)), warn: (m) => logs.warn.push(String(m)) };
+  fs.writeFileSync(tmpCfg, JSON.stringify(legacy, null, 2), 'utf8');
+  const migrated = configio.migrateRetiredPluginConfig(tmpCfg, legacy, fakeLogger);
+  const onDisk = JSON.parse(fs.readFileSync(tmpCfg, 'utf8'));
+  if (JSON.stringify(onDisk) !== JSON.stringify(migrated)) { say('FAIL', '迁移落盘: 写回内容应与返回配置一致'); mgLogBad++; }
+  if (hasOwn(onDisk.pluginApprovals, 'virtual-mixer') || onDisk.pluginEnabled.indexOf('virtual-mixer') >= 0 || hasOwn(onDisk.plugins, 'virtual-mixer')) { say('FAIL', '迁移落盘: 三处残留未清干净'); mgLogBad++; }
+  if (!onDisk.pluginApprovals['third-party-x'] || !onDisk.plugins['third-party-x'] || !onDisk.plugins.security || onDisk.pluginEnabled.indexOf('camera-path') < 0 || onDisk.mixer.layout !== 'B') { say('FAIL', '迁移落盘: 其它/未知插件或其它配置丢失'); mgLogBad++; }
+  if (fs.existsSync(tmpCfg + '.tmp')) { say('FAIL', '迁移落盘: 不应残留 .tmp 文件'); mgLogBad++; }
+  if (logs.info.length !== 1 || logs.warn.length !== 0) { say('FAIL', '迁移日志: 首次应恰好 1 条 INFO / 0 条 WARN, 实为 ' + logs.info.length + ' / ' + logs.warn.length); mgLogBad++; }
+  else if (logs.info[0].indexOf('virtual-mixer') < 0 || logs.info[0].indexOf('授权 1') < 0 || logs.info[0].indexOf('启用 2') < 0 || logs.info[0].indexOf('插件设置 1') < 0) { say('FAIL', '迁移日志: 应说明清理了 virtual-mixer 的授权/启用/设置, 实为 ' + logs.info[0]); mgLogBad++; }
+  const again = configio.migrateRetiredPluginConfig(tmpCfg, onDisk, fakeLogger);
+  if (again !== onDisk || logs.info.length !== 1 || logs.warn.length !== 0) { say('FAIL', '迁移日志: 第二次启动不应再写/再记日志'); mgLogBad++; }
+} catch (e) {
+  say('FAIL', '迁移落盘测试异常: ' + ((e && e.message) || e)); mgLogBad++;
+} finally {
+  try { if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (e) {}
+}
+if (!mgLogBad) say('OK', '退役插件迁移落盘: 首次启动清理三处并写回, 仅记 1 条 INFO; 再次启动幂等且不再记日志');
+
 console.log('  ---- ' + fail + ' FAIL / ' + warn + ' WARN ----');
 process.exit(fail ? 1 : 0);
