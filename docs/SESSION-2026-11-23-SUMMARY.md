@@ -1,7 +1,7 @@
 # SESSION 进度总结（最后更新 2026-12-17；文件名沿用 2026-11-23）
 
 > 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–464** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`。
-> 当前代码基线：`4ed0c58`（在 `29b3c8c` 之后收口，见 DEV-NOTES 464）；`main`/`origin` 与工作区状态以 `git log` / `git status` 为准。
+> 当前代码基线：`ca69623`（含 `4ed0c58` 混音台收口与 `ca69623` 桌面版启动修复，见 DEV-NOTES 464/465）；`main`/`origin` 与工作区状态以 `git log` / `git status` 为准。
 > **重要：混音台尚未发布。** 公开最新 Release 仍是 2026-10-30 的 **v1.4.8「补漏」EA**（发布点 `04755fd`），发行包内没有混音台；`package.json` / `version.json` / README 仍是 1.4.8。下一版本未定，1.5.0「月光」目前只是 PLANNED 主题卡。
 > 本机（2026-12-17 笔记本）：无系统 Node/npm，使用 DSH 自带 Node v24.22.3 直接跑脚本；无 VB-CABLE。
 
@@ -46,6 +46,7 @@
   - 已通过的部分包括引擎版本 0.8.0、离线麦克风处理、customs/control、Cue at 拒绝、旧插件归档、0 增益/lead 保持。
 - `run-gates.ps1 -AllowDirty`（按用户指示绕过实验听写 G4，不跑 `-Smoke`）→ **15 PASS / 0 FAIL**；GCONF **0 FAIL / 0 WARN**。G4 听写不属于本轮收口；听写状态串扰的附带修复仅作记录，不再投入。
 - 非循环 Cue 进度修复另用本机可用设备（VoiceMeeter Input + Steam Streaming Microphone）做了临时实跑：live 与 fallback 的 1 秒非循环 WAV 结束时 `done=true, progress=1`（不写入仓库）。
+- 桌面版启动（20:27）：修复 Electron 本地缓存残缺后已成功启动——窗口 `VRCLiveBoard 控制台`、19190/19191 监听、`/api/health` 200；启动日志有退役插件配置迁移 1 条 INFO。缓存/启动器修复见 DEV-NOTES 465（提交 `ca69623`）。
 - 前一轮（原主力机，2026-11-28/12-01）实测：CABLE 往返约 100–126ms；192kHz/24bit、598MB FLAC 单/双 Cue 1.00–1.01x；并发/单核 BelowNormal 模拟 0.98–1.01x；Cue 运行中音量 1→0.2 时 status level 0.29999→0.05999、PID 不变（DEV-NOTES 430/431/449/460）。
 - 详细记录：DEV-NOTES **449–464**。
 
@@ -54,6 +55,7 @@
 - 正式打包、插件市场包、安全审计仍未做；现有 `dist/公开版` 是 2026-10-30 的 1.4.8 旧包，不含混音台。发布前需重打包并做 pack-audit / release-audit / 安全审计。
 - 端到端 <100ms 未正式达标；CABLE 往返约 100–126ms，VRChat 内端到端未重新验收。
 - 本机无 VB-CABLE；`mixer-core-smoke` 的两段设备用例 SKIP，不能把本机 19 PASS 当作完整音频验收。
+- 本机 `config.json` 迁移后的 mixer 设备仍是主力机名称（`CABLE Input`、`Front Mic (Realtek USB Audio)`、`Realtek USB Audio`），本机设备列表里没有这些；实机混音前需在混音台界面重选本机设备（可用 VoiceMeeter VAIO，或先安装 VB-CABLE）。
 - 麦克风降噪是 managed 高通+门限+独立可选压缩，不是谱降噪；RNNoise 原生 DLL 未引入。
 - 预设增益/降噪与 Cue 麦克风回避仍待用户听感/实机确认（功能卡仍为 BUILD）。
 - 听写（G4）为实验功能，按用户 2026-12-17 指示不作为现阶段开发/验收重点；混音台验收不包含 G4。

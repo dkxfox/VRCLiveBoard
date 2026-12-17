@@ -34,6 +34,16 @@
 - 验证: 本机 core 19 PASS/0 FAIL/2 SKIP（缺 VB-CABLE）、常规门禁 15 PASS/0 FAIL（按用户指示绕过 G4）、GCONF 0 WARN；详见 DEV-NOTES 464。
 - 关联: DEV-NOTES 464；代码提交 `4ed0c58`
 
+### M-20261217-02 桌面版从网络盘启动时 Electron 缓存不完整，首次复制中断后一直无法启动
+- 状态: FIXED
+- 严重度: S1（桌面版完全无法启动）
+- 来源: 用户 2026-12-17 20:24 笔记本实机测试反馈“没法启动”
+- 现象: 双击 `启动桌面版.bat` 后无窗口、无进程、`logs/app.log` 无新增；Electron 缓存 `debug.log` 写 `Invalid file descriptor to ICU data received`。
+- 根因: 首次从 Z: 复制 Electron 运行时到本地缓存时被中断/重入，只留下 8/75 个文件（有 `electron.exe`，缺 `icudtl.dat`、`resources.pak`、`locales` 等）；旧启动器只检查 `electron.exe` 是否存在，于是后续一直复用残缺缓存。
+- 改动: `启动桌面版.bat` 现在校验 `.complete` 标记与关键运行文件，缺失/不完整就删缓存重拷（robocopy `/R:2 /W:2`），仍不完整则明确报错并退出，不再启动残缺缓存。
+- 验证: 缓存补齐为 76 文件/377,893,601 字节后，20:27 启动成功：窗口 `VRCLiveBoard 控制台`、19190/19191 监听、`/api/health` 200；启动日志含迁移 INFO。
+- 关联: DEV-NOTES 465；代码提交 `ca69623`
+
 ## 历史问题账（原“进行中”；含已结案，勿直接当未结清单）
 ### M-20261030-05 1.4.7 桌面版从网络共享目录启动崩溃(Electron 43.8.4 install dir ACL)
 - 状态: FIXED

@@ -12,7 +12,7 @@
 - 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
 - 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
 - 当前开发窗口: 条目 **349–464**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `4ed0c58`(在 `29b3c8c` 之后收口, 条目 464); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
+- 当前源码: `ca69623` 起(混音台收口见 464; 桌面版启动修复见 465); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
 - 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
@@ -1197,6 +1197,13 @@
 - 额外实跑: 用本机 VoiceMeeter Input + Steam Streaming Microphone 临时驱动 1s 非循环 WAV, fallback 与 live 路径结束时均为 `done=true, progress=1`(临时脚本不写入仓库); `VirtualMixerEngine.exe --version` 0.8.0。
 - 未做/风险: 仍需在装有 VB-CABLE 的主力机复跑两段设备用例(及完整 26 项断言); 正式打包/市场包/安全审计/端到端 <100ms 仍未做; 听写为实验项, 按用户指示本轮不纳入验收。
 - 文档同步: SESSION 摘要(文件名沿用 11-23, 标题/内容更新至 12-17)、功能卡状态、API-MIXER(补 pick-file、100ms、压缩语义)、THIRD-PARTY(NAudio 路径)、README 未发布说明、ISSUES "进行中"口径; 本轮门禁证据见上。
+## 465. 桌面版首次启动失败: Electron 本地缓存残缺(2026-12-17，代码 `ca69623`)
+- 现象: 笔记本实机测试双击 `启动桌面版.bat` 后无窗口/进程立即退出, `logs/app.log` 无新增; `%LOCALAPPDATA%\VRCLiveBoard\electron-cache\43.8.4\debug.log` 写 `Invalid file descriptor to ICU data received`。
+- 根因: 首次从 Z: 复制 Electron 运行时到本地缓存时被中断/重入, 缓存只有 8/75 个文件(有 electron.exe, 缺 icudtl.dat/resources.pak/locales 等); 旧 `启动桌面版.bat` 只判断 `electron.exe` 是否存在, 之后一直复用残缺缓存。
+- 改动: `启动桌面版.bat` 增加完整性校验(`.complete` + electron.exe/icudtl.dat/resources.pak/locales\zh-CN.pak; 缺任一则删缓存重拷; robocopy `/R:2 /W:2`; 校验失败明确报错并 exit 1)。缓存已补齐为 76 文件/377,893,601 字节。
+- 验证: 20:27 启动成功: Electron 窗口标题 `VRCLiveBoard 控制台`, 19190/19191 监听, `/api/health` 200; app.log 记录核心启动(20:27:05)及退役插件配置迁移 1 条 INFO; 当前应用保持运行供实机测试。
+- 注意: DSH 会话里 `ELECTRON_RUN_AS_NODE=1` 会让 electron.exe 以 Node 模式运行并立即退出, 从 DSH 手工启动前必须清掉该环境变量; 普通 Explorer 双击不受影响。
+- 遗留: 本机 `config.json`(迁移后)的 mixer 设备仍是主力机名(`CABLE Input` / `Front Mic (Realtek USB Audio)` / `Realtek USB Audio`), 本机无 VB-CABLE; 实机混音前需在混音台界面重选本机设备(可用 VoiceMeeter VAIO, 或先安装 VB-CABLE)。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1324,5 +1331,6 @@
 | 462 | 2026-12-01 | 麦克风降噪前预增益 + 预设压缩默认关 |
 | 463 | 2026-12-01 | 自定义通道删除按钮 |
 | 464 | 2026-12-17 | 收口修复: 0 值增益、非循环 Cue 进度与退役配置 |
+| 465 | 2026-12-17 | 桌面版首次启动失败: Electron 本地缓存残缺 |
 
 <!-- DEV-NOTES-INDEX:END -->
