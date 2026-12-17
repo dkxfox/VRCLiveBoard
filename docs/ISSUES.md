@@ -2,6 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
+> **2026-12-17 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN)、M-20260928-01(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 464）。
 
 ## 卡片模板
 
@@ -21,7 +22,19 @@
 
 ---
 
-## 进行中
+## 2026-12-17 收口（已修复）
+
+### M-20261217-01 混音台收口审计：0 值回退 / 非循环进度 / 退役配置（附：听写 G4）
+- 状态: FIXED
+- 严重度: S2（0 增益/Cue 静音被静默改写、非循环 Cue 进度回绕）
+- 来源: 2026-12-17 在笔记本接手，对 HEAD `29b3c8c` 做文档+代码+实测审计（原主力机故障）
+- 现象: 系统/音乐/麦克风/Cue 音量设 0 后保存或回填被改回默认；非循环 Cue 播完进度可能回绕到 0%；旧 `virtual-mixer` 配置残留导致启动反复 WARN；附带发现实验听写 G4 在笔记本上 3/3 失败（按用户指示不作为本轮重点）。
+- 根因: UI/manager 多处 `Number(x)||默认值` 把 0 当假值；Live CueHost 与 CueEngine 对所有 track 都取模；`Dictation` 切引擎未清旧状态、旧 proc 回调未绑定实例，且 SAPI stop 每条约 2.2–2.8s 而测试只等 900ms。
+- 改动: `mixer-page.js`/`mixer-manager.js` 0 值与 lead 修复；`LiveEngine.cs`/`CueEngine.cs` 非 loop 夹 0..1、Done→1；`dictation.js` 状态/回调修复 + `backend-flow.js` 最多 20s 等齐 6 条 cmd；`configio.js`/`main.js` 迁移退役配置；`config.default.json` 补 mixer 段。
+- 验证: 本机 core 19 PASS/0 FAIL/2 SKIP（缺 VB-CABLE）、常规门禁 15 PASS/0 FAIL（按用户指示绕过 G4）、GCONF 0 WARN；详见 DEV-NOTES 464。
+- 关联: DEV-NOTES 464；代码提交 `4ed0c58`
+
+## 历史问题账（原“进行中”；含已结案，勿直接当未结清单）
 ### M-20261030-05 1.4.7 桌面版从网络共享目录启动崩溃(Electron 43.8.4 install dir ACL)
 - 状态: FIXED
 - 严重度: S2(桌面版无法启动)

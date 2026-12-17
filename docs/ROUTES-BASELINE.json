@@ -492,7 +492,7 @@
       "m": "POST",
       "p": "/api/mixer/channel",
       "level": 0,
-      "note": "主程序 mixin 通道实时 M/S/增益监听状态; 只改配置并写 control 文件, 不重启引擎"
+      "note": "主程序 mixer 通道实时 M/S/送线/监听/增益状态; 只改配置并写 control 文件, 不重启引擎"
     },
     {
       "m": "POST",
@@ -504,13 +504,13 @@
       "m": "POST",
       "p": "/api/mixer/cue/gain",
       "level": 0,
-      "note": "Cue 播放中实时调整音量; manager 写 cue-control.json, CueEngine 100ms 轮询"
+      "note": "Cue 播放中实时调整音量; manager 写 live-cue-control.txt 或 cue-control.json, Live CueHost/CueEngine 100ms 生效"
     },
     {
       "m": "POST",
       "p": "/api/mixer/preset",
       "level": 0,
-      "note": "应用 music/radio/sing 预设; 只改闪避/降噪参数"
+      "note": "应用 music/radio/sing 预设; 改闪避/降噪/预增益/压缩默认值"
     },
     {
       "m": "POST",

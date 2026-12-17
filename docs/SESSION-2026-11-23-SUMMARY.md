@@ -1,77 +1,78 @@
-# SESSION 2026-11-28 进度总结（当前）
+# SESSION 进度总结（最后更新 2026-12-17；文件名沿用 2026-11-23）
 
-> 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 424–436 与功能卡。
-> 当前程序：VRCLiveBoard 1.4.8「补漏」EA；混音台主功能已迁入主程序。
-> 工作区：main 与 origin 同步；最近提交见 `git log`；Cue/Live 同回调 2026-11-30 已完成。
+> 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–464** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`。
+> 当前代码基线：`4ed0c58`（在 `29b3c8c` 之后收口，见 DEV-NOTES 464）；`main`/`origin` 与工作区状态以 `git log` / `git status` 为准。
+> **重要：混音台尚未发布。** 公开最新 Release 仍是 2026-10-30 的 **v1.4.8「补漏」EA**（发布点 `04755fd`），发行包内没有混音台；`package.json` / `version.json` / README 仍是 1.4.8。下一版本未定，1.5.0「月光」目前只是 PLANNED 主题卡。
+> 本机（2026-12-17 笔记本）：无系统 Node/npm，使用 DSH 自带 Node v24.22.3 直接跑脚本；无 VB-CABLE。
 
 ## 0. 当前状态
 
 - 主控制台已有 **“混音台”Tab**，页面 `src/web/public/mixer-page.js`。
-- 主程序持有引擎：`src/audio/mixer/engine/` + `src/audio/mixer-manager.js`。
-- 主 API：`/api/mixer/status|devices|config|channel|monitor|start|stop|meter|cue|cue/stop|cue/clear|cue/status|cue/gain|preset|pick-file|latency`。
-- Cue 与 Live 已同回调（Live 运行时）; 旧 `plugins/virtual-mixer` 已退役归档，主页面/API 不再依赖。
-- 运镜已从混音台拆出(2026-11-30): 混音台 Cue 只发 `startedAt/leadMs`/DOM 事件; 运镜由独立 camera-path 功能负责。
+- 主程序持有引擎：`src/audio/mixer/engine/` + `src/audio/mixer-manager.js`；引擎版本 0.8.0。
+- 主 API：`/api/mixer/*` **18 条**（与 ROUTES-BASELINE 一致；`docs/API-MIXER.md` 2026-12-17 已补齐 pick-file）。
+- Cue 与 Live 已同回调（Live 运行时）；旧 `plugins/virtual-mixer` 已退役归档，主页面/API 不再依赖。旧配置残留由启动迁移自动清理。
+- 运镜已从混音台拆出（2026-11-30）：混音台 Cue 只发 `startedAt/leadMs/cameraSync` 信号；独立 camera-path 0.5.0 消费，仍是近似同步。
 
 ## 1. 已完成功能
 
 ### 主混音台
-- 系统 / 麦克风 / 自定义 1..6 / 主输出；动态卡片，支持“添加通道”；A 横向通道条 + B-VU 两布局。
+- 系统 / 麦克风 / 自定义 1..6 / 主输出；动态卡片，支持“添加通道”和“删除通道”（至少保留 1 个，最多 6 个自定义）。A 横向通道条 + B-VU 两布局。
 - B-VU 按 TEAC 实机参考：`-20/-10/-7/-5/-3/0/+3`、0~+3 红区、PEAK、约 4:3。
 - 设备选择、增益、M/S、通道“跳线”开关、通道监听、主输出增益/M 静音。
-- 独立监听输出选择；监听不受送线影响。
-- 麦克风降噪 off/light/standard/strong（managed 高通/门限）+ 压缩开关。
-- 预设：音乐 / 电台 / 弹唱（当前只覆盖闪避/降噪）。
-- CABLE 检测提示；A/B 布局默认 B 并持久化；页面隐藏时轮询降频。
+- 独立监听输出选择；监听不受送线影响；主输出监听包含 Cue。
+- 麦克风降噪 off/light/standard/strong（managed 高通/门限）+ 降噪前预增益 + 独立压缩开关。
+- 预设 music / radio / sing（`src/audio/mixer/presets.json`，覆盖闪避、降噪、预增益、压缩默认值）。
+- CABLE 检测提示与安装引导；A/B 布局默认 B 并持久化；页面隐藏时轮询降频；A/B 电平表统一 -20~+3dB，>0dB 过载提示与预削波峰值。
+- **0 值修复（2026-12-17）**：系统/音乐/麦克风/Cue 音量与 Cue lead 的 0 不再被 `|| 默认值` 改写；界面保存与回填保持 0。
 
 ### Cue
-- 双文件同步、lead、麦克风回避、FLAC、峰值电平、进度。
-- Cue 监听（复用页面监听输出）、播放中实时音量（`cue-control.json`）。
+- 双文件同步、`lead/at`、`loop/actions`、麦克风回避、FLAC、峰值电平、每行进度。
+- Cue 监听（复用页面监听输出）、播放中实时音量（`cue-control.json` / `live-cue-control.txt`）。
 - 每行独立 `-60~+12dB` 增益（-60=静音）+ 循环 + 原生文件选择器（Electron；纯 Node 回 501）。
-- 运镜同步仅发 cameraSync 信号；camera-path 独立消费，仍是近似同步。
 - CueEngine 已修复 Windows Sleep 粒度导致的变速：缓冲反馈供样 220ms。
+- 非循环 Cue 每行进度不再回绕：仅 loop 取模，非 loop 夹到 0..1，播完 Done 时归 1；CueEngine 回退的 loop 跨圈 extra 帧计数也已修正（2026-12-17 修复，见 DEV-NOTES 464）。
+- 运镜同步仅发 cameraSync 信号；camera-path 独立消费并播放（需在插件页启用并选择同步预设）。
 
-### 主程序/后端
-- 主引擎由主进程启动/停止/释放；control 文件 100ms 热更新 M/S/监听/降噪/送线/主输出。
+### 主程序 / 后端 / 收口
+- 主引擎由主进程启动/停止/释放；control 文件热更新 M/S/监听/降噪/送线/主输出/增益。
 - 主页面走主 API，不要求 virtual-mixer 插件启用/授权。
 - 实时监听第二路 WasapiOut；Cue 可同时走 CABLE + 监听。
+- 2026-12-17 收口：旧 virtual-mixer 配置迁移、`config.default.json` 补齐 mixer 默认段、上述 0 值/进度修复（详见 DEV-NOTES 464）。听写为实验功能，按用户指示本轮绕过；G4 不在收口条件内。
 
-## 2. 验证与证据
+## 2. 验证与证据（2026-12-17 本机实跑）
 
-- `npm run gates`：**16 PASS / 0 FAIL**；`npm run test:mixer:core`：**21 PASS / 0 FAIL**。
-- 高码率压力（Z:\\曲库，192kHz/24bit FLAC、598MB FLAC）：单/双 Cue 均 **1.00~1.01x** 实时。
-- 并发（Live + 双 192k Cue + 监听 + 麦克风/闪避/降噪）：Cue/Live 均 0.98~1.01x。
-- 低配置模拟（两进程固定 1 逻辑核 + BelowNormal）：仍 0.98~1.00x。
-- Cue 运行中音量：1→0.2 时 status level 0.29999→0.05999，PID 不变。
-- 主输出增益/M、送线、Cue 每行增益、预设均实测/代码检查通过。
-- 详细记录：DEV-NOTES **430–459**。
+- 本机使用 DSH 自带 Node v24.22.3：`node scripts/tests/mixer-core-smoke.js` → **19 PASS / 0 FAIL / 2 SKIP**。
+  - 2 SKIP = `live multi-custom` 与 `cue fallback`：本机没有 VB-CABLE 的 `CABLE Input`，两段设备相关用例未执行；**真实多通道/Cue 监听/duck 链路仍需在带 CABLE 的机器补跑**。原 12-01 的 **23 PASS** 属旧脚本+原设备记录，不是本轮本机结果；本轮新增 3 条 0 值回归断言。
+  - 已通过的部分包括引擎版本 0.8.0、离线麦克风处理、customs/control、Cue at 拒绝、旧插件归档、0 增益/lead 保持。
+- `run-gates.ps1 -AllowDirty`（按用户指示绕过实验听写 G4，不跑 `-Smoke`）→ **15 PASS / 0 FAIL**；GCONF **0 FAIL / 0 WARN**。G4 听写不属于本轮收口；听写状态串扰的附带修复仅作记录，不再投入。
+- 非循环 Cue 进度修复另用本机可用设备（VoiceMeeter Input + Steam Streaming Microphone）做了临时实跑：live 与 fallback 的 1 秒非循环 WAV 结束时 `done=true, progress=1`（不写入仓库）。
+- 前一轮（原主力机，2026-11-28/12-01）实测：CABLE 往返约 100–126ms；192kHz/24bit、598MB FLAC 单/双 Cue 1.00–1.01x；并发/单核 BelowNormal 模拟 0.98–1.01x；Cue 运行中音量 1→0.2 时 status level 0.29999→0.05999、PID 不变（DEV-NOTES 430/431/449/460）。
+- 详细记录：DEV-NOTES **449–464**。
 
 ## 3. 已知限制 / 风险
 
-- Cue 在 LiveEngine 运行时由 **CueHost 同一输出回调**混音；Cue duck 已生效；预设参数由 `src/audio/mixer/presets.json` 提供。
-- 运镜已不走插件 API；Cue 与运镜仍是近似同步，不是采样级锁定。
-- 麦克风降噪已有 off/light/standard/strong(managed 高通/门限) + 预增益 + 压缩；RNNoise 原生 DLL 未引入，预设增益待用户听感联调。
-- 自定义通道已扩到 6(custom1..6，总 8)，支持添加/删除通道(至少保留 1 个)；旧插件已退役归档。
-- Cue 已有 `at/loop/actions`、每行进度；CueEngine 回退模式监听/回避已实时。
-- 文件选择器只在桌面 Electron 可用；Lite/Node 环境仍可手输路径。
+- 正式打包、插件市场包、安全审计仍未做；现有 `dist/公开版` 是 2026-10-30 的 1.4.8 旧包，不含混音台。发布前需重打包并做 pack-audit / release-audit / 安全审计。
 - 端到端 <100ms 未正式达标；CABLE 往返约 100–126ms，VRChat 内端到端未重新验收。
-- 旧 virtual-mixer 插件已退役并归档；正式打包、插件市场包、安全审计仍未做。
-- 主页面 API 文档已写 `docs/API-MIXER.md`；旧插件 API 已归档。
+- 本机无 VB-CABLE；`mixer-core-smoke` 的两段设备用例 SKIP，不能把本机 19 PASS 当作完整音频验收。
+- 麦克风降噪是 managed 高通+门限+独立可选压缩，不是谱降噪；RNNoise 原生 DLL 未引入。
+- 预设增益/降噪与 Cue 麦克风回避仍待用户听感/实机确认（功能卡仍为 BUILD）。
+- 听写（G4）为实验功能，按用户 2026-12-17 指示不作为现阶段开发/验收重点；混音台验收不包含 G4。
+- 运镜与 Cue 仍是近似同步，不是采样级锁定；独立 camera-path 0.5.0 是实验插件，不在当前发布包。
+- 文件选择器只在桌面 Electron 可用；Lite/Node 环境仍可手输路径。
 
 ## 4. 下次优先做
 
-1. ~~Cue 与 LiveEngine 同一输出回调~~ ✅；Cue 监听/duck/讲话闪避已实时，Cue 区卡片已重做; 各通道增益与 Cue 每行增益已实时(-60dB=静音); 运镜同步由 camera-path 插件独立消费 Cue 信号; 修复聊天框误发 SMTC app URL; 主输出监听包含 Cue; 电平表统一 -20~+3dB 并增加 >0dB 过载提示; 补 CABLE 安装引导; 开始/停止高亮与无跳线提示(固定占位); 预设改为 `src/audio/mixer/presets.json`。
-2. ~~运镜内部化~~（纠正: 不属于混音台; 混音台只发联动信号; 独立运镜功能仍待做）。
-3. ~~降噪完整挡位 + 高通 + mic 压缩 + 预设完善~~（managed 实现完成；RNNoise 原生可选后续）。
-4. ~~自定义 2 / 多通道与添加通道~~（custom1..6 完成）。
-5. ~~Cue at/loop/actions；主 API 文档~~（完成）。
-6. ~~virtual-mixer 插件退役~~（完成）；正式打包、安全审计、端到端 <100ms 验收待做。
+1. 到带 VB-CABLE 的机器复跑完整 `mixer-core-smoke`（设备相关两段 + 全部 26 项），并做 VRChat 内端到端 <100ms 验收。
+2. 正式打包 / 插件市场包 / 安全审计（含 surface-scan 基线复核）；确认下一版本号与主题（当前唯一规划：1.5.0「月光」）。
+3. 发布前四同步：README / 使用说明 / 版本说明 / version；打包后追记 RELEASE-ASSETS 并跑 gate。
+4. 人工听感验收：预设增益/duck、Cue 麦克风回避；确认无误再把功能卡从 BUILD 收口。
 
 ## 5. 关键入口
 
 - 功能卡：`docs/FEATURES/F-20261123-01-虚拟混音台.md`
 - 主页面：`src/web/public/mixer-page.js`
 - 主管理器：`src/audio/mixer-manager.js`
-- 引擎：`src/audio/mixer/engine/`（`LiveEngine.cs` / `CueEngine.cs` / `NoiseGate.cs`）
-- API：`src/web/server.js` / `docs/ROUTES-BASELINE.json`
+- 引擎：`src/audio/mixer/engine/`（`LiveEngine.cs` / `CueEngine.cs` / `MicProcessor.cs` / `NoiseGate.cs`）
+- API：`src/web/server.js` / `docs/ROUTES-BASELINE.json` / `docs/API-MIXER.md`
 - 视觉参考：`docs/FEATURES/assets/virtual-mixer-mockup-a.png` / `...-b-vu.png`
-- 测试命令：`npm run gates`；引擎构建 `src/audio/mixer/engine/build.bat`
+- 测试：`npm run gates`；`npm run test:mixer:core`（本机无 npm 时：`node scripts/tests/mixer-core-smoke.js`）；引擎构建 `src/audio/mixer/engine/build.bat`

@@ -7,15 +7,17 @@
 
 > **保留策略(2026-11-23 生效)**: 主文件只保留**最近两个发布版本**的开发记录; 更早的编号条目移入 `docs/DEV-NOTES-ARCHIVE.md`(**只归档不删除**)。当前窗口起点 = 条目 **349**(1.4.7 开发周期); 每个版本收口时更新起点, 归档用 `node scripts/checks/dev-notes-archive.js --before <编号> --write`。
 
-## 1. 项目现状(2026-11-23, v1.4.8「补漏」抢先体验版)
+## 1. 项目现状(2026-12-17; 源码含未发布混音台, 最新公开仍是 v1.4.8)
 
 - 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
 - 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
-- 当前开发窗口: 条目 **349–394**(1.4.7 / 1.4.8 周期); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前开发窗口: 条目 **349–464**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `4ed0c58`(在 `29b3c8c` 之后收口, 条目 464); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
+- 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
+- 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
 - 项目: VRCLiveBoard —— VRChat OSC 工具, 把电脑状态/正在播放的媒体/公告板/翻译字幕显示到玩家头顶聊天框; 另有 VR 覆盖层键盘、相机运镜等开发工具/插件。
 - 位置: Z:\DeepSeek Harness工作区\VRCLiveBoard (UNC: \\Tank_os\anm\DeepSeek Harness工作区\VRCLiveBoard)。
-- 当前待办: EA 测试组反馈; M-20260903-06“VRChat 已开 OSC 但全红”等反馈者补充排查资料; **虚拟混音台 S2a(实时采集+电台闪避)**; 主程序“手表形态”可拖拽跟随窗口(未开始)。
 
 ## 2. 架构速览
 
@@ -1184,13 +1186,24 @@
 - 每张自定义通道卡标题加 `×` 删除按钮; 删除前 `confirm`; 至少保留 1 个自定义通道; 删除后重建卡片索引/标题/电平 key, 并通过 `/api/mixer/channel` 的 customs 数组保存。
 - manager 检测 customs 设备/数量变化, Live 中会自动重启引擎使通道生效; UI 更新后重新下发。
 - 验证: headless mock 2 卡→点第二张 ×→1 卡, 无 JS 异常; core 23 PASS; gates 待收口。
+## 464. 收口修复: 0 值增益、非循环 Cue 进度与退役配置(2026-12-17，代码 `4ed0c58`)
+- 背景: 笔记本接手审计(HEAD `29b3c8c`)发现 0 值被 `||` 吞掉、非循环 Cue 进度回绕、旧 virtual-mixer 配置残留、`config.default.json` 缺 mixer 段; 本轮修复并重跑。听写 G4 为实验项, 用户 2026-12-17 指示不作为现阶段重点/验收项, 仅附带回退记录。
+- 0 值: `mixer-page.js` 新增 `numOr`(0/空串/null 区分), `fillCfg`/`collect`/Cue 实时音量/Cue 启动/lead 全部保留 0; `cueLeadMs` 纳入保存; `mixer-manager.js` 的 `micGainDb = clamp(...) || 4` 改为 null/空串才回退 4, `cue()` 的 leadMs 夹到 0..5000。既有 0dB 麦克风、0 Cue 音量会被改回 4dB/1 的问题修复。
+- Cue 进度: `LiveEngine.cs` CueHost 与 `CueEngine.cs` 的 `tracks[].progress` 仅 loop 取模; 非 loop 用 `Frames / durFrames` 夹 0..1 且 Done 时置 1。原实现 `Frames % durFrames` 会让非循环播完回绕到 0%; 另修 CueEngine 回退模式 loop 跨界重读的 extra 帧未计入 Frames(计数移到补读之后), 否则非 10ms 整倍文件每圈进度会少计。引擎已重编(0.8.0)。
+- 附带(实验听写, 非本轮重点): G4 根因三层 —— ① `Dictation.closeHelper()` 在无 proc(stub/livetranslate)时未清 `ready/available/recognizer`, 切 sapi 后轮询读到 stale ready; ② 旧 proc 的 line/exit 回调未绑定当前子进程, 换引擎后迟到消息会改写/清空新状态; ③ helper 的 `RecognizeAsyncStop()` 本机每条阻塞约 2.2–2.8s, 3 轮 6 条命令需 7–9s, 而测试固定只等 900ms。已修: closeHelper 无论有无 proc 都清状态; line/exit 只认当前 child; backend-flow.js 最多等 20s 轮询直到助手回带 6 条 cmd 状态(仍只认助手实际执行数); 未改 `dictation.ps1`。**按用户指示, G4 不再作为本轮验收或后续投入重点。**
+- 退役配置: `configio.pruneRetiredPluginConfig`(纯函数, 不改入参, 幂等) + `migrateRetiredPluginConfig`(原子写回 + 首次仅 1 条 INFO); `main.js` 在 loadConfig 后、自动启用前调用。只清精确 id `virtual-mixer` 的 `pluginApprovals` / `pluginEnabled` / `plugins` 三处, 其它插件(含未知第三方)与全部其它配置保留。
+- 默认配置: `config.default.json` 补 `mixer` 段(按 `MixerManager.DEFAULTS` + `_normalize` 的 customs 形状; 设备空、`enabled=false`、`systemCaptureDevice=__none__`、layout B、preset custom、发送默认 true、监听/Cue 默认关); GCONF 增加 mixer 契约 + 迁移纯函数/落盘/幂等回归, 0 WARN。
+- 验证(本机 DSH Node v24.22.3): `node scripts/tests/mixer-core-smoke.js` → **19 PASS / 0 FAIL / 2 SKIP**(缺 VB-CABLE, `live multi-custom` 与 `cue fallback` 两段 SKIP; 新增 3 条 0 值断言 PASS)。`run-gates.ps1 -AllowDirty`(按用户指示绕过 G4, 不跑 -Smoke) → **15 PASS / 0 FAIL**; GCONF 0 FAIL / 0 WARN。附带修复后 `-Smoke` 版曾一次 16 PASS/0 FAIL, 但 G4 不计入本轮验收。
+- 额外实跑: 用本机 VoiceMeeter Input + Steam Streaming Microphone 临时驱动 1s 非循环 WAV, fallback 与 live 路径结束时均为 `done=true, progress=1`(临时脚本不写入仓库); `VirtualMixerEngine.exe --version` 0.8.0。
+- 未做/风险: 仍需在装有 VB-CABLE 的主力机复跑两段设备用例(及完整 26 项断言); 正式打包/市场包/安全审计/端到端 <100ms 仍未做; 听写为实验项, 按用户指示本轮不纳入验收。
+- 文档同步: SESSION 摘要(文件名沿用 11-23, 标题/内容更新至 12-17)、功能卡状态、API-MIXER(补 pick-file、100ms、压缩语义)、THIRD-PARTY(NAudio 路径)、README 未发布说明、ISSUES "进行中"口径; 本轮门禁证据见上。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
 
 | 条目 | 日期 | 标题 |
 | --- | --- | --- |
-| 1 | 2026-11-23 | 项目现状 |
+| 1 | 2026-12-17 | 项目现状 |
 | 2 | — | 架构速览 |
 | 3 | — | 环境事实(实测, 决定技术选型) |
 | 4 | — | 关键决策 |
@@ -1310,5 +1323,6 @@
 | 461 | 2026-12-01 | Cue 每行进度 + 音量栏排版 |
 | 462 | 2026-12-01 | 麦克风降噪前预增益 + 预设压缩默认关 |
 | 463 | 2026-12-01 | 自定义通道删除按钮 |
+| 464 | 2026-12-17 | 收口修复: 0 值增益、非循环 Cue 进度与退役配置 |
 
 <!-- DEV-NOTES-INDEX:END -->
