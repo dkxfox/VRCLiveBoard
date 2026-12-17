@@ -133,8 +133,26 @@ async function main() {
     composer.vrcInfo = st;
   }, 5000);
 
-  // 硬件变量常驻刷新: 即使"电脑状态"显示源关闭, 公告板页面里的 {cpu_util} 等变量仍然实时可用
+  // 硬件变量常驻刷新: 只有确实有启用源/公告板页面用到硬件变量时才采集。
+  // 2026-12-17: 原先不管源是否关闭都每 5 秒采一次; 本机 si.networkStats/si.mem 极慢,
+  // 关闭"电脑状态"和"公告板"后仍在反复采集, 是隔几秒卡顿的根因之一。
+  const HW_VAR_RE = /\{(?:cpu_util|cpu_temp|gpu_util|gpu_temp|gpu_mem|mem_used|mem_total|net_down|net_up)\}/;
+  function hardwareVarsNeeded() {
+    try {
+      if (config.sources && config.sources.hardware && config.sources.hardware.enabled) return true;
+      const srcs = config.sources || {};
+      const pages = srcs.pages;
+      if (pages && pages.enabled && HW_VAR_RE.test(JSON.stringify((pages.pages || []).map(function (p) { return (p && p.text) || ''; })))) return true;
+      for (const id of Object.keys(srcs)) {
+        if (id === 'hardware' || id === 'pages') continue;
+        const src = srcs[id];
+        if (src && src.enabled !== false && typeof src.template === 'string' && HW_VAR_RE.test(src.template)) return true;
+      }
+    } catch (e) {}
+    return false;
+  }
   async function refreshVars() {
+    if (!hardwareVarsNeeded()) return;
     try { Object.assign(composer.vars, await collectHardware({ maxAgeMs: 4000 })); } catch (e) {}   // 与硬件源共用一次采集(见 sources/hardware.js)
   }
   refreshVars();

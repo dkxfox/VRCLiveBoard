@@ -44,6 +44,16 @@
 - 验证: 缓存补齐为 76 文件/377,893,601 字节后，20:27 启动成功：窗口 `VRCLiveBoard 控制台`、19190/19191 监听、`/api/health` 200；启动日志含迁移 INFO。
 - 关联: DEV-NOTES 465；代码提交 `ca69623`
 
+### M-20261217-03 桌面端周期性卡顿：硬件变量刷新与 OCR 截图并发
+- 状态: FIXED
+- 严重度: S1（整机交互每隔数秒卡顿、接口超时）
+- 来源: 用户 2026-12-17 20:41 笔记本实机反馈“桌面端程序隔几秒卡顿一下”
+- 现象: 控制台卡顿、接口偶尔超时；进程里出现多个 PowerShell；perf 20:35–20:40 记录事件循环 p90 2179ms / p99 7009ms / 67 次尖峰，硬件采集慢操作 17.2s/25.5s，OCR tick 22s。
+- 根因: ① `refreshVars` 不看 hardware/pages 开关仍每 5s 调 `collectHardware`，无 in-flight 合并；`si.networkStats` 19.5s 且阻塞事件循环 8.7s。② `composer.tick` 无源级在途保护，OCR 区域源（目标窗口不存在）被反复重入，截图助手冷启动 19.5s 超过 8s 超时后不断回退。③ 诊断还发现 `resolvePython` 同步 21s 及 Z: 模块冷加载极慢。
+- 改动: 硬件源懒加载 `systeminformation`、os 内存、异步 `netstat -e`、in-flight 合并；`refreshVars` 按实际变量需求采集；composer 加 `_busy` 与完成后冷却；`diagperf.arm` 会话结束后可重开；`resolvePython` 结果缓存；electron 慢启动后反复重载控制台直到 `did-finish-load`；本机配置关闭 OCR 区域源。
+- 验证: 最终重启控制台自动加载成功；`/api/status` 30s 探针 60/60 正常（p50 1ms / p90 2ms / p99 45ms / max 45ms）；perf p50 19ms / p90 23ms / p99 503ms（仅启动期 1 次尖峰）、无 slowOps/硬件/OCR tick；`/api/env` 147ms；app.log 无 capture 重试。详见 DEV-NOTES 466。
+- 关联: DEV-NOTES 466
+
 ## 历史问题账（原“进行中”；含已结案，勿直接当未结清单）
 ### M-20261030-05 1.4.7 桌面版从网络共享目录启动崩溃(Electron 43.8.4 install dir ACL)
 - 状态: FIXED

@@ -47,6 +47,7 @@
 - `run-gates.ps1 -AllowDirty`（按用户指示绕过实验听写 G4，不跑 `-Smoke`）→ **15 PASS / 0 FAIL**；GCONF **0 FAIL / 0 WARN**。G4 听写不属于本轮收口；听写状态串扰的附带修复仅作记录，不再投入。
 - 非循环 Cue 进度修复另用本机可用设备（VoiceMeeter Input + Steam Streaming Microphone）做了临时实跑：live 与 fallback 的 1 秒非循环 WAV 结束时 `done=true, progress=1`（不写入仓库）。
 - 桌面版启动（20:27）：修复 Electron 本地缓存残缺后已成功启动——窗口 `VRCLiveBoard 控制台`、19190/19191 监听、`/api/health` 200；启动日志有退役插件配置迁移 1 条 INFO。缓存/启动器修复见 DEV-NOTES 465（提交 `ca69623`）。
+- 卡顿排查（20:41–22:24，详见 DEV-NOTES 466）：修复前 perf 报告事件循环 p90 2.18s / p99 7.0s / 67 次尖峰；根因是①`refreshVars` 不看开关每 5s 采硬件（`si.networkStats` 19.5s、阻塞 8.7s，且无 in-flight 合并）；②OCR 区域源在无目标窗口时被反复重试/叠加（截图助手冷启动 19.5s vs 8s 超时）；③诊断发现 `resolvePython` 同步 21s、Z: 冷加载极慢。已修：硬件懒加载+os 内存+异步`netstat -e`+in-flight、按需刷新、composer 源级 `_busy`、diagperf 可重新 arm、`resolvePython` 结果缓存、electron 慢启动后反复重载控制台直到成功；本机关闭 OCR 区域源。最终重启（22:22–22:24）：控制台自动加载成功，`/api/status` 30s 探针 60/60 正常（p50 1ms / p99 45ms / max 45ms），perf p50 19ms / p90 23ms / p99 503ms（仅启动期 1 次尖峰），`slowOps={}`、无 hardware/OCR tick，`/api/env` 147ms，media 助手正常拉起；重启仍受 Z: 依赖冷加载慢影响。
 - 前一轮（原主力机，2026-11-28/12-01）实测：CABLE 往返约 100–126ms；192kHz/24bit、598MB FLAC 单/双 Cue 1.00–1.01x；并发/单核 BelowNormal 模拟 0.98–1.01x；Cue 运行中音量 1→0.2 时 status level 0.29999→0.05999、PID 不变（DEV-NOTES 430/431/449/460）。
 - 详细记录：DEV-NOTES **449–464**。
 
@@ -56,6 +57,7 @@
 - 端到端 <100ms 未正式达标；CABLE 往返约 100–126ms，VRChat 内端到端未重新验收。
 - 本机无 VB-CABLE；`mixer-core-smoke` 的两段设备用例 SKIP，不能把本机 19 PASS 当作完整音频验收。
 - 本机 `config.json` 迁移后的 mixer 设备仍是主力机名称（`CABLE Input`、`Front Mic (Realtek USB Audio)`、`Realtek USB Audio`），本机设备列表里没有这些；实机混音前需在混音台界面重选本机设备（可用 VoiceMeeter VAIO，或先安装 VB-CABLE）。
+- 性能：`resolvePython` 已缓存，但首次探测仍同步（热后数秒/冷时约 21s；`.pydist` 在 Z:，import winsdk 18.8s）；`/api/health` 的 portCheck 偏重，存活探针用 `/api/status`。本机 OCR 区域源已关，不要直接重开（截图助手冷启动 19.5s）。从 Z: 冷加载 Node 模块极慢（systeminformation 28–68s、osc 91s、输入法 104s），长期实机建议把工作副本或 `node_modules`/`.pydist` 复制到本地盘。既有前端 `applyLang` bdVar 静默报错不影响界面。
 - 麦克风降噪是 managed 高通+门限+独立可选压缩，不是谱降噪；RNNoise 原生 DLL 未引入。
 - 预设增益/降噪与 Cue 麦克风回避仍待用户听感/实机确认（功能卡仍为 BUILD）。
 - 听写（G4）为实验功能，按用户 2026-12-17 指示不作为现阶段开发/验收重点；混音台验收不包含 G4。

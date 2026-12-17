@@ -20,7 +20,7 @@ function clampSec(v) { const n = Number(v); if (!isFinite(n) || n <= 0) return D
 
 // 注意: 会话进行中调用是空操作(回 already:true), 只在"上一次已结束"时才会开新会话
 function arm(seconds) {
-  if (session) return { ok: true, id: session.id, already: true, seconds: session.seconds };
+  if (session && !session.endedAt) return { ok: true, id: session.id, already: true, seconds: session.seconds };
   const secs = clampSec(seconds);
   const h = monitorEventLoopDelay({ resolution: 10 });
   h.enable();

@@ -1204,6 +1204,25 @@
 - 验证: 20:27 启动成功: Electron 窗口标题 `VRCLiveBoard 控制台`, 19190/19191 监听, `/api/health` 200; app.log 记录核心启动(20:27:05)及退役插件配置迁移 1 条 INFO; 当前应用保持运行供实机测试。
 - 注意: DSH 会话里 `ELECTRON_RUN_AS_NODE=1` 会让 electron.exe 以 Node 模式运行并立即退出, 从 DSH 手工启动前必须清掉该环境变量; 普通 Explorer 双击不受影响。
 - 遗留: 本机 `config.json`(迁移后)的 mixer 设备仍是主力机名(`CABLE Input` / `Front Mic (Realtek USB Audio)` / `Realtek USB Audio`), 本机无 VB-CABLE; 实机混音前需在混音台界面重选本机设备(可用 VoiceMeeter VAIO, 或先安装 VB-CABLE)。
+## 466. 桌面端周期性卡顿排查: 硬件变量刷新 + OCR 截图并发(2026-12-17)
+- 现象: 20:41 用户反馈笔记本桌面端隔几秒卡一下, 接口偶尔超时; 进程里反复出现多个 PowerShell。
+- 证据(原主力机时不存在的本机环境):
+  - `logs/perf-1797510914385.json`(20:35–20:40): 事件循环 p50 44ms / p90 **2179ms** / p99 **7009ms** / max **7571ms**, 67 次 >=80ms 尖峰; `slowOps` 硬件采集轻量档 17.2s、慢档 25.5s; `sourceTicks` ocrregion 累计 22s。用户 20:39:46 已把 hardware/pages 关掉, 但慢操作仍在持续。
+  - 独立拆项(本机): `si.networkStats()` **19.5s 且阻塞事件循环 8.7s**; `si.mem()` 4.0s; `nvidia-smi` 146ms; `netstat -e` 161ms。
+  - OCR: 截图助手从 Z: 冷启动到 READY **19.46s**(PowerShell 启动约 2.6s + Add-Type), 而 `capturehost.js` READY 超时 8s、一次性回退 8s; 目标窗口 `LiveTranslate Subtitle` 本机不存在 → NO-WINDOW。app.log 20:42:41–20:50:48 反复 `常驻助手不可用/启动超时`, 最多同时 4 个 PowerShell。
+  - 另发现 `resolvePython()` 同步执行 `.pydist\python.exe -c "import winsdk"` 约 21.6s(其中 import winsdk 18.8s, 便携 Python 在 Z:); `/api/env`、`/api/health`、媒体启动都会调用它, 且无缓存。诊断期间多次调 `/api/health` 正好对应 perf 报告 166s/199s 的 20.7s/21.2s 尖峰; `/api/env` 页面加载时也会卡一次。`/api/health` 不是轻量心跳口。
+- 根因: ① `main.js refreshVars` **不看开关**每 5 秒调用一次 `collectHardware`; `collect` 无 in-flight 合并, 单次 20–40s 时 5 秒定时器叠出多份采集, 每份 `si.networkStats` 还同步卡住事件循环。② `composer.tick` 每秒触发但无源级 in-flight 保护, OCR 的慢 `getText` 被反复重入; 截图助手冷启动超过超时阈值 → 无限回退/重试。③ 本机把 OCR 区域源打开(默认关闭)且目标窗口不存在, 放大了②。④ 慢盘(Z:)让 Python/Node 模块冷加载极慢(`require systeminformation` 28–68s, `require osc` 91s, 输入法引擎 104s), 把启动拉长到数分钟, 并触发桌面壳 15 秒 core-ready 兜底失败后的错误页。
+- 改动:
+  - `src/sources/hardware.js`: `systeminformation` 改为**懒加载**; 内存改用 `os.totalmem/freemem`; 网络改用异步 `netstat -e` 字节计数差(不再调会同步卡主线程的 `si.networkStats`); `collect` 加 in-flight 合并。慢档(CPU 温度等)仍 30s。
+  - `src/main.js`: `refreshVars` 只在硬件源启用, 或启用的公告板/其它源模板里确实含 `{cpu_util}` 等硬件变量时才采集; 关掉"电脑状态+公告板"后不再后台采集。
+  - `src/composer.js`: 每个源 `_busy` 在途保护; 完成后重置 `_lastPoll`, 慢源不会一结束就重入。
+  - `src/diagperf.js`: 会话结束后允许再次 `arm` 新取证(原 `session` 永不清, 只能重启)。
+  - `src/pyhelper.js` + `src/sources/media.js`: `resolvePython()` 按项目根缓存(成功 30min / 失败 5min; 安装后 `media.restart()` 清缓存), `/api/env`、`/api/health`、诊断不再重复同步探测 21s; 复测 `/api/env` 147ms, 媒体助手也正常拉起(`helperRunning=true`)。
+  - `electron/main.js`: 不再假设 15s 兜底一定够用——`vrcb:console-ready` 触发加载, 若 5 秒后仍无 localhost 页面(`did-finish-load`)就重试, 直到真正载入控制台(慢盘启动不再停在空白/错误页)。
+  - 用户配置(不随 git): 暂时关闭 `sources.ocrregion.enabled`。本机无 LiveTranslate Subtitle 窗口且截图助手冷启动 19.5s, 该可选源不适配本机; 需要 OCR 时先另修截图助手冷启动再开。
+- 验证(2026-12-17 22:22–22:24 最终重启): 启动到核心就绪 19s(22:22:17→22:22:36, 依赖已热; 冷启动时曾达 2–4 分钟), 控制台窗口自动变为 `VRCLiveBoard 控制台` 并正常显示; `/api/status` 30s 探针 60/60 次 200, p50 **1ms** / p90 **2ms** / p99 **45ms** / max 45ms; perf 会话(约 90s) p50 19ms / p90 23ms / p99 503ms / max 503ms、仅 1 次 >=80ms 尖峰(启动期 18.5s 的 503ms), `slowOps={}`、无 hardware/ocrregion tick; `/api/env` 147ms; app.log 无 capture 重试。
+- 门禁: `run-gates.ps1 -AllowDirty`(按用户指示绕过 G4, 未带 `-Smoke`) → **15 PASS / 0 FAIL**; mixer core 沿用上一轮本机 **19 PASS / 0 FAIL / 2 SKIP**(缺 VB-CABLE, 本轮未改混音台代码)。
+- 未做/风险: 从 Z: 冷启动加载依赖仍极慢(网络盘 + 便携 Python/Node 模块; 实测 input engine 104s、osc 91s), 长期实机建议把工作副本或至少 `node_modules`/`.pydist` 放本地盘; `resolvePython` 首调用在启动时仍同步一次(热后约数秒, 冷时 ~21s); `/api/health` 的 portCheck 仍偏重, 存活探针请用 `/api/status`; 本次未做实机混音试听(本机无 VB-CABLE, 设备仍需重选); LOG 有一条既有 `applyLang: Cannot read properties of undefined (reading 'length')`(bdVar 是 button 却按 options 访问, 被 catch, 不阻界面)。OCR 区域源已关, 保持关闭。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1332,5 +1351,6 @@
 | 463 | 2026-12-01 | 自定义通道删除按钮 |
 | 464 | 2026-12-17 | 收口修复: 0 值增益、非循环 Cue 进度与退役配置 |
 | 465 | 2026-12-17 | 桌面版首次启动失败: Electron 本地缓存残缺 |
+| 466 | 2026-12-17 | 桌面端周期性卡顿排查: 硬件变量刷新 + OCR 截图并发 |
 
 <!-- DEV-NOTES-INDEX:END -->

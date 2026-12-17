@@ -1,7 +1,7 @@
 'use strict';
 const { spawn, execFile } = require('child_process');
 const path = require('path');
-const { resolvePython } = require('../pyhelper');
+const { resolvePython, clearPythonCache } = require('../pyhelper');
 
 function createSource(config, logger) {
   const s = { id: 'media', enabled: config.enabled !== false, priority: config.priority || 30, intervalMs: config.intervalMs || 2000, lastError: null, helperRunning: false, lastRaw: null };
@@ -38,7 +38,7 @@ function createSource(config, logger) {
     } catch (e) { s.lastError = String(e.message); }
   }
   startHelper();
-  s.restart = function () { if (child) { try { child.kill(); } catch (e) {} } child = null; s.helperRunning = false; s.lastError = null; startHelper(); };
+  s.restart = function () { clearPythonCache(); if (child) { try { child.kill(); } catch (e) {} } child = null; s.helperRunning = false; s.lastError = null; startHelper(); };
   s.getText = async function (ctx) {
     if (!latest || Date.now() - latestAt > 6000) { ctx.vars.song = ''; ctx.vars.artist = ''; ctx.vars.album = ''; return null; }
     ctx.vars.song = latest.title; ctx.vars.artist = latest.artist || ''; ctx.vars.album = latest.album || '';

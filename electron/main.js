@@ -132,7 +132,22 @@ function createWindow() {
     if (loadTries < 3) { loadTries++; setTimeout(loadConsole, 1200); return; }
     win.loadURL(consoleErrorPage(desc + ' (' + code + ')')).catch(function () {});
   });
-  whenCoreReady(loadConsole);
+  // 慢盘上核心可能超过 15 秒兜底才就绪, 且此时的首次 loadURL 可能既不报错也不完成(连接悬挂)。
+  // 因此监听真正的 console-ready 事件: 到点就再载入一次; 15 秒兜底只在尚未成功加载时触发。
+  let consoleLoaded = false;
+  let consoleKickTimer = null;
+  win.webContents.on('did-finish-load', function () {
+    try { const u = String(win.webContents.getURL() || ''); consoleLoaded = /^http:\/\/(127\.0\.0\.1|localhost):/.test(u); } catch (e) {}
+  });
+  function kickConsoleLoad() {
+    if (consoleLoaded) return;
+    loadConsole();
+    clearTimeout(consoleKickTimer);
+    consoleKickTimer = setTimeout(kickConsoleLoad, 5000);
+  }
+  process.on('vrcb:console-ready', kickConsoleLoad);
+  if (process.env.VRCB_CONSOLE_PORT) kickConsoleLoad();
+  else consoleKickTimer = setTimeout(kickConsoleLoad, 15000);
   // 只把 https 链接交给系统浏览器(2026-09-11 审计 M3): 任意协议(file:/ms-settings:/search-ms:/smb:)交给 ShellExecute
   // 等于把网页层的链接变成本机执行面; 非 https 一律拒绝。
   win.webContents.setWindowOpenHandler(function (details) {
