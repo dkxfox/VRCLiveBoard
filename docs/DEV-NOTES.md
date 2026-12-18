@@ -1247,7 +1247,7 @@
 - 定位: 可选进阶路线; **不随包分发模型/安装器, 不自动安装, 不把本地设为默认**; 云 API 仍是零配置默认。接口本来就是 OpenAI 兼容 + 回环免 Key, 所以只补 LM Studio 图形界面指引、本地模型发现与连接测试, 不引入新运行时依赖。
 - 本机实验(2026-12-18, RTX 3060 Laptop 6GB / 63.4GB RAM / LM Studio 0.4.31+1):
   - winget 安装 `ElementLabs.LMStudio`; 用 LM Studio CLI 下载 `qwen/qwen3-vl-4b`(实际文件 `Qwen3-VL-4B-Instruct-Q4_K_M.gguf`, 3.33GB, Apache-2.0); `lms load --gpu max -c 4096 --parallel 1 --ttl 600` 加载约 5.4 秒; 加载后 GPU 已用 ~5.9GB(仅剩 ~0.1GB, 本机还有 MuMu/QQ 等占显存; 卸载回 ~2.3GB)。LM Studio 0.4.31 的 Model Server 页确认 Capabilities=Vision、API Model Identifier=`qwen/qwen3-vl-4b`、端口 1234。
-  - 接口/模块: `/api/ocrtl-vision/models` 读到 `qwen/qwen3-vl-4b`(过滤 embedding); `/api/ocrtl-vision/test` 用 640×200 合成图 "HELLO 世界" 验证视觉+JSON+安全链路, 返回结构化结果。实测空载后首张 **48.6 秒**、紧接着重测 **6.6 秒**; 直接模块测试首张约 2.4 秒(首次/空闲后首张波动大, 引导已写明先点测试预热)。
+  - 接口/模块: `/api/ocrtl-vision/models` 读到 `qwen/qwen3-vl-4b`(过滤 embedding); `/api/ocrtl-vision/test` 用 640×200 合成图 "HELLO 世界" 验证视觉+JSON+安全链路, 返回结构化结果。实测空载后首张 **48.6 秒**、紧接着重测 **6.6 秒**; 直接模块测试首张约 2.4 秒(首次/空闲后首张波动大, 引导已写明先点测试预热)。`lms unload --all` 后再调 test: LM Studio JIT 自动重载并按默认 8192 ctx / parallel 4 / TTL 1h 返回 OK, 约 **34.5 秒**(当前模型即为 JIT 重载态, 约 5.8GB 显存); 说明闲置卸载后下一次测试/截图会自动拉起, 不必手动 Load。
   - 真实截图(本地, 未发云端): 1920×1080 全图 **>100s / 120s 超时**, 1280×720 全图约 35.5s, 960×540 全图预热后约 9.3s(首张 19.5s); 中心 60%×40% 裁剪→1024×384 约 6.6–7.6s; 960×360 约 4.2s(首张 21s)。结论: 必须限制长边; 已让**本地回环**的 `captureWindow()` 自动 `maxdim=1024, scale=1`(实测截图输出 1024×576, 2.5s), 云端保持原参数。
   - 质量: 世界简介/规则板/日文作者页的 4B 译文整体可用; 智能档在全英文 UI 面板上正确返回空; 但 960 全图日文作者页曾未翻译、1024 裁剪后仍有少量误译/人名错误——4B 是"免费离线"方案, 不是云端级等价替代; 6GB 卡不建议 8B/带思考版本。
 - 改动:
