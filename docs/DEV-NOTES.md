@@ -1242,7 +1242,7 @@
   - 真实重启: 17:35:19 用 `启动桌面版.bat` 重启, 17:35:29 核心就绪、窗口 `VRCLiveBoard 控制台` 正常显示; app.log 17:35:24 记 `[配置] 已清理退役本地 OCR 配置(ocrregion 源 1 / 识别方式字段 1 / 授权 0 / 启用 0 / 插件设置 0)并写回 config.json; 截图翻译已改为纯视觉模型`; `config.json` 已无 `sources.ocrregion` / `ocrtl.mode`; `/api/config` 的 ocrtl 键 = `delayMs,displayMs,loops,vision,capture,security`; `/api/status` 的 sources = `pages, hardware, media, livetranslate`(无 ocrregion); 启动日志无 ocrregion 插件加载; 首页正常渲染。
   - 依赖: `package.json` dependencies 5 项; `node_modules` 中 tesseract/tesseract.js-core/@tesseract.js-data 及仅属其依赖树的包已删, `.ocr-langs` 已删; dep-audit 显示"依赖清单与基线一致"(另有既有 `smtc.py` 产物哈希不符, 与本次无关, 未改)。
 - 未做: 未发真实视觉 API 请求(避免消耗用户额度); 视觉提示词/payload/安全分支沿用既有断言并通过; 用户可点一次"截图并翻译"确认模型与画面正常。
-## 468. 本地视觉模型指引: LM Studio + Qwen3-VL-4B(2026-12-18)
+## 468. 本地视觉模型指引: LM Studio + Qwen3-VL-4B(2026-12-18, 代码 `97f814d`)
 - 用户需求: "要不要增加引导用户本地部署小模型的指引? 千问人称小模型之王…不占用过多资源的情况下有更好的图像识别能力"; 随后拍板 "用 LM Studio 吧, 玩 VRC 的大佬很多, 但不都是程序员。那就用我这台笔记本做实验吧。"
 - 定位: 可选进阶路线; **不随包分发模型/安装器, 不自动安装, 不把本地设为默认**; 云 API 仍是零配置默认。接口本来就是 OpenAI 兼容 + 回环免 Key, 所以只补 LM Studio 图形界面指引、本地模型发现与连接测试, 不引入新运行时依赖。
 - 本机实验(2026-12-18, RTX 3060 Laptop 6GB / 63.4GB RAM / LM Studio 0.4.31+1):
