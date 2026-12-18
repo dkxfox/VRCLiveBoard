@@ -176,6 +176,25 @@ VRCLiveBoard 是一个 Windows 小工具。把它开着,你玩 VRChat 的时候,
        Studio 不发送密钥); 不跟随重定向; 响应超过 1MB 或不符合
        {"translation":"..."} 结构会被直接丢弃, 不会回退成自由文本。
 
+  ③ 本地视觉模型(可选, 推荐 LM Studio + Qwen3-VL-4B):
+     不想用云 API? 控制台「翻译系统 → 截图翻译」底部有
+     「本地视觉模型（可选）」指引, 按按钮和提示操作即可:
+     - 到 lmstudio.ai 安装 LM Studio; 首次欢迎页 Advanced settings 里
+       打开 Developer Mode(开发者模式); 如果已跳过, 在设置齿轮里打开;
+     - 左侧 Model Search 搜「Qwen3 VL 4B」(lmstudio-community 的 Instruct
+       版本, 模型 ID qwen/qwen3-vl-4b; Q4 约 3.3GB), 下载后点 Load Model;
+     - 左侧 Model Server 确认 Status 为 Running; 下方应显示
+       http://127.0.0.1:1234;
+     - 回到翻译系统点「填入 LM Studio 地址」→「读取本机模型」点选
+       qwen/qwen3-vl-4b →「测试视觉连接」→「保存」。
+     本机 RTX 3060 6GB 实测: 加载后约 3.5GB 显存(6GB 卡余量很小, 建议
+     关掉占显存的其它程序); 本地模式自动把截图长边限制到 1024; 首张可能
+     要 20~50 秒(本机首次测试 48.6 秒), 预热后约 5~15 秒; 4B 偶有误译,
+     精度不如云端大模型;
+     8B/带思考版本不建议 6GB 机器。不用时可在 LM Studio 点 Eject 或关闭
+     本地服务器释放显存; 模型闲置约 10 分钟也会自动卸载。
+     详细步骤、实测数据与排错见 docs/LOCAL-VISION.md。
+
 如何安装 LiveTranslate(仅供语音字幕):
   1. 环境检测卡里点"下载 LiveTranslate", 打开作者合集页下载;
   2. 解压运行一次, 按首次引导配置好翻译模型;
@@ -365,6 +384,13 @@ Q: 截图翻译提示"视觉模型接口未配置"?
    A: 到控制台「翻译系统 → 截图翻译」填写接口地址和模型(必须支持图片输入,
       如 DeepSeek 的 deepseek-flash 或本地千问 VL 模型); 本程序已移除本地 OCR,
       不会再回退到本地识别。语音字幕的 LiveTranslate 配置与此无关。
+Q: 想免费/离线用本地视觉模型怎么开始?
+   A: 推荐 LM Studio + Qwen3 VL 4B(Instruct, 约 3.3GB、约 3.5GB 显存):
+      安装 LM Studio → 开发者模式 → Model Search 搜 Qwen3 VL 4B 下载并加载
+      → 左侧 Model Server 打开 Running → 回到翻译系统点「填入 LM Studio
+      地址」→「读取本机模型」→「测试视觉连接」→「保存」。完整六步见第五节
+      ③ 与 docs/LOCAL-VISION.md。6GB 显存可跑 4B, 但加载后余量很小, 建议
+      关闭其它占显存的程序; 不用时在 LM Studio 点 Eject 或关服务释放显存。
 Q: 想升级新版又不想重新设置?
    A: 旧版控制台里"导出我的配置", 新版"导入配置"(见第十节)。
 Q: 怎么知道出新版本了?

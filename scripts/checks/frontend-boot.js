@@ -430,6 +430,40 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
       if (el5 && typeof el5.onchange !== 'function') problems.push('#' + id5 + ' 未接线(改了不会落盘)');
     }
   } catch (e) { problems.push('翻译范围/参数落盘断言异常: ' + e.message); }
+  // 本地视觉模型指引(LM Studio, 2026-12-18): 指引可展开; 填入按钮填 LM Studio 地址/推荐模型;
+  // 读取本机模型与测试视觉连接走新接口并显示结果; 只调用接口, 绝不自动安装软件.
+  try {
+    const { uiJsOrder: orderLv } = require('./_ui-files.js');
+    const sLv = makeSandbox();
+    const callsLv = [];
+    const defLv = sLv.fetch;
+    sLv.fetch = async function (u, o) {
+      callsLv.push({ url: String(u), opt: o || {} });
+      if (String(u).indexOf('/api/ocrtl-vision/models') >= 0) return { ok: true, status: 200, json: async () => ({ ok: true, models: ['qwen/qwen3-vl-4b'] }), text: async () => '' };
+      if (String(u).indexOf('/api/ocrtl-vision/test') >= 0) return { ok: true, status: 200, json: async () => ({ ok: true, model: 'qwen/qwen3-vl-4b', elapsedMs: 1234, translated: 'HELLO 世界' }), text: async () => '' };
+      return defLv(u, o);
+    };
+    runUi(sLv, orderLv(ROOT));
+    const dLv = sLv.document;
+    const gLv = dLv.getElementById('lvGuide'), gbLv = dLv.getElementById('lvGuideBtn'), fillLv = dLv.getElementById('lvFillBtn');
+    const mbLv = dLv.getElementById('lvModelsBtn'), tbLv = dLv.getElementById('lvTestBtn'), outLv = dLv.getElementById('lvTestOut');
+    if (!gLv || !gbLv || !fillLv || !mbLv || !tbLv || !outLv) problems.push('缺少本地视觉模型指引控件(#lvGuide/#lvFillBtn/#lvModelsBtn/#lvTestBtn)');
+    else {
+      gLv.hidden = true;   // 桩件不解析 HTML hidden 属性, 手工设初态再点
+      gbLv.onclick();
+      if (gLv.hidden !== false) problems.push('#lvGuideBtn 没有展开/收起 LM Studio 指引');
+      fillLv.onclick();
+      if (dLv.getElementById('transApiBase').value !== 'http://127.0.0.1:1234/v1') problems.push('填入按钮没有把接口地址设为 LM Studio');
+      if (dLv.getElementById('transApiModel').value !== 'qwen/qwen3-vl-4b') problems.push('填入按钮没有把模型设为 qwen/qwen3-vl-4b');
+      await mbLv.onclick();
+      if (!callsLv.some(function (c) { return c.url.indexOf('/api/ocrtl-vision/models') >= 0; })) problems.push('读取本机模型没有调用 /api/ocrtl-vision/models');
+      const modelBox = dLv.getElementById('lvModels');
+      if (!modelBox || !modelBox.children.some(function (b) { return String(b.textContent || '') === 'qwen/qwen3-vl-4b'; })) problems.push('读取本机模型后没有列出返回的模型');
+      await tbLv.onclick();
+      if (!callsLv.some(function (c) { return c.url.indexOf('/api/ocrtl-vision/test') >= 0; })) problems.push('测试视觉连接没有调用 /api/ocrtl-vision/test');
+      if (String(outLv.textContent || '').indexOf('HELLO 世界') < 0) problems.push('测试视觉连接成功结果没有显示出来');
+    }
+  } catch (e) { problems.push('本地视觉模型指引断言异常: ' + e.message); }
   // 页内提示条(M-20260911-24): alert 全部换成 note(), 得真能显示出来
   try {
     const { uiJsOrder: order6 } = require('./_ui-files.js');

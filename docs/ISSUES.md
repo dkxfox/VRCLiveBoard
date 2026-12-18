@@ -33,6 +33,15 @@
 - 验证: 见 DEV-NOTES 467（静态门禁、隔离冒烟与重启后 UI/配置清理结果）。
 - 关联: DEV-NOTES 467；代码提交 `0854311`；M-20260928-01 已标 FIXED
 
+### M-20261218-02 本地视觉模型指引: LM Studio + Qwen3-VL-4B(可选路线)
+- 状态: FIXED
+- 严重度: S3（可选功能增量; 不改变云 API 默认）
+- 来源: 用户 2026-12-18 提出“引导用户本地部署小模型”, 选择 LM Studio, 并授权用本机笔记本做实验
+- 改动: 翻译系统页新增「本地视觉模型（可选）」指引盒(六步 LM Studio 流程 + 6GB 显存/Instruct/TTL 提示)、一键填入 LM Studio 地址(`http://127.0.0.1:1234/v1` + `qwen/qwen3-vl-4b`)、读取本机模型(仅回环, 过滤 embedding)、测试视觉连接(640×200 合成图, 不截屏/不落盘); 新 API `POST /api/ocrtl-vision/models` / `/api/ocrtl-vision/test`; 本地回环 `captureWindow()` 自动 `maxdim=1024, scale=1`; 新资产 `assets/local-vision-test.png`; 三语 18 键(919); `docs/LOCAL-VISION.md` + 使用说明/README/THIRD-PARTY/路由基线与测试同步。
+- 实验: 本机 RTX 3060 Laptop 6GB / LM Studio 0.4.31+1 / `qwen/qwen3-vl-4b`(Qwen3-VL-4B-Instruct-Q4_K_M, 3.33GB, Apache-2.0); 加载约 5.4s、约 3.5GB 显存(总已用 ~5.9GB); /models 读到模型; /test 首张 48.6s、重测 6.6s; 1920 全图 >100s 超时→本地限长边 1024; 960 全图预热后 ~9s; 1024 裁剪 ~6.6–7.6s; 智能档空结果正确; 4B 偶有误译, 非云端等价。
+- 边界: 不随包分发 LM Studio/模型, 不自动安装/下载, 不把本机设为默认; 用户当前 `config.json` 已切到本地 LM Studio 供体验(API key 保留但不发回环; 原 DeepSeek 地址可改回); 6GB 卡不建议 8B/带思考版本。
+- 关联: DEV-NOTES 468；`docs/LOCAL-VISION.md`
+
 ## 2026-12-17 收口（已修复）
 
 ### M-20261217-01 混音台收口审计：0 值回退 / 非循环进度 / 退役配置（附：听写 G4）

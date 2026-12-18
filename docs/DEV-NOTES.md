@@ -11,8 +11,8 @@
 
 - 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
 - 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
-- 当前开发窗口: 条目 **349–467**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
+- 当前开发窗口: 条目 **349–468**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
 - 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
@@ -1241,7 +1241,27 @@
   - 隔离冒烟: `smoke.ps1 -Port 19250 -Flow` → **SMOKE RESULT pass=15 fail=0**; `backend-flow` **197 PASS / 0 FAIL / 1 SKIP**(含"识别方式字段已移除 / 旧 mode 忽略 / 本地 OCR 路径已移除 / 未配置视觉模型直接报错"), `plugin-behavior` 67/0, `capture-host` 26/0/1, 端口释放、临时目录清理; 本轮 G4 无失败。
   - 真实重启: 17:35:19 用 `启动桌面版.bat` 重启, 17:35:29 核心就绪、窗口 `VRCLiveBoard 控制台` 正常显示; app.log 17:35:24 记 `[配置] 已清理退役本地 OCR 配置(ocrregion 源 1 / 识别方式字段 1 / 授权 0 / 启用 0 / 插件设置 0)并写回 config.json; 截图翻译已改为纯视觉模型`; `config.json` 已无 `sources.ocrregion` / `ocrtl.mode`; `/api/config` 的 ocrtl 键 = `delayMs,displayMs,loops,vision,capture,security`; `/api/status` 的 sources = `pages, hardware, media, livetranslate`(无 ocrregion); 启动日志无 ocrregion 插件加载; 首页正常渲染。
   - 依赖: `package.json` dependencies 5 项; `node_modules` 中 tesseract/tesseract.js-core/@tesseract.js-data 及仅属其依赖树的包已删, `.ocr-langs` 已删; dep-audit 显示"依赖清单与基线一致"(另有既有 `smtc.py` 产物哈希不符, 与本次无关, 未改)。
-  - 未做: 未发真实视觉 API 请求(避免消耗用户额度); 视觉提示词/payload/安全分支沿用既有断言并通过; 用户可点一次"截图并翻译"确认模型与画面正常。
+- 未做: 未发真实视觉 API 请求(避免消耗用户额度); 视觉提示词/payload/安全分支沿用既有断言并通过; 用户可点一次"截图并翻译"确认模型与画面正常。
+## 468. 本地视觉模型指引: LM Studio + Qwen3-VL-4B(2026-12-18)
+- 用户需求: "要不要增加引导用户本地部署小模型的指引? 千问人称小模型之王…不占用过多资源的情况下有更好的图像识别能力"; 随后拍板 "用 LM Studio 吧, 玩 VRC 的大佬很多, 但不都是程序员。那就用我这台笔记本做实验吧。"
+- 定位: 可选进阶路线; **不随包分发模型/安装器, 不自动安装, 不把本地设为默认**; 云 API 仍是零配置默认。接口本来就是 OpenAI 兼容 + 回环免 Key, 所以只补 LM Studio 图形界面指引、本地模型发现与连接测试, 不引入新运行时依赖。
+- 本机实验(2026-12-18, RTX 3060 Laptop 6GB / 63.4GB RAM / LM Studio 0.4.31+1):
+  - winget 安装 `ElementLabs.LMStudio`; 用 LM Studio CLI 下载 `qwen/qwen3-vl-4b`(实际文件 `Qwen3-VL-4B-Instruct-Q4_K_M.gguf`, 3.33GB, Apache-2.0); `lms load --gpu max -c 4096 --parallel 1 --ttl 600` 加载约 5.4 秒; 加载后 GPU 已用 ~5.9GB(仅剩 ~0.1GB, 本机还有 MuMu/QQ 等占显存; 卸载回 ~2.3GB)。LM Studio 0.4.31 的 Model Server 页确认 Capabilities=Vision、API Model Identifier=`qwen/qwen3-vl-4b`、端口 1234。
+  - 接口/模块: `/api/ocrtl-vision/models` 读到 `qwen/qwen3-vl-4b`(过滤 embedding); `/api/ocrtl-vision/test` 用 640×200 合成图 "HELLO 世界" 验证视觉+JSON+安全链路, 返回结构化结果。实测空载后首张 **48.6 秒**、紧接着重测 **6.6 秒**; 直接模块测试首张约 2.4 秒(首次/空闲后首张波动大, 引导已写明先点测试预热)。
+  - 真实截图(本地, 未发云端): 1920×1080 全图 **>100s / 120s 超时**, 1280×720 全图约 35.5s, 960×540 全图预热后约 9.3s(首张 19.5s); 中心 60%×40% 裁剪→1024×384 约 6.6–7.6s; 960×360 约 4.2s(首张 21s)。结论: 必须限制长边; 已让**本地回环**的 `captureWindow()` 自动 `maxdim=1024, scale=1`(实测截图输出 1024×576, 2.5s), 云端保持原参数。
+  - 质量: 世界简介/规则板/日文作者页的 4B 译文整体可用; 智能档在全英文 UI 面板上正确返回空; 但 960 全图日文作者页曾未翻译、1024 裁剪后仍有少量误译/人名错误——4B 是"免费离线"方案, 不是云端级等价替代; 6GB 卡不建议 8B/带思考版本。
+- 改动:
+  - `src/ocrtranslate.js`: 新增 `listVisionModels()`(仅回环、GET `/v1/models`、过滤 embedding)、`testVisionConnection()`(固定全量模式发 640×200 合成图, 不截屏/不落盘/不写配置); `captureWindow()` 对回环地址自动长边 1024/1x; 新资产 `assets/local-vision-test.png`(2.9KB, 用 System.Drawing 生成)。
+  - `src/web/server.js`: 新路由 `POST /api/ocrtl-vision/models` 与 `POST /api/ocrtl-vision/test`(零级, 只读/测试, 不持久化; 模型列表拒绝非回环); `ROUTES-BASELINE` 补 2 条(96 条, L0 90)。
+  - `src/web/public/index.html` + `app.js` + `lang.js`: 翻译系统页底部新增「本地视觉模型（可选）」指引盒——六步 LM Studio 指引(含 Developer Mode/Model Server)、「填入 LM Studio 地址」(写 `http://127.0.0.1:1234/v1`+`qwen/qwen3-vl-4b`)、「读取本机模型」(返回模型按钮, 点击填入)、「测试视觉连接」(显示耗时/模型/识别结果); 文案说明 6GB 门槛、Instruct 选择、首次慢、TTL/Eject; 三语新增 18 键(909→919), `visGuideLocal` 指向指引盒。
+  - 文档/打包: 新增 `docs/LOCAL-VISION.md`(步骤/实测/排错); `使用说明.txt`(第五节③+FAQ)、`README.md`、`docs/THIRD-PARTY.md`(LM Studio/Qwen 用户自装登记)、`scripts/pack-exclude.json` docsWhitelist 加 LOCAL-VISION。
+  - 测试: `backend-flow.js` 增加 3 条(拒绝云端 `/models`、缺模型 `/test` 直接报错、探测不改已存配置); `frontend-boot.js` 增加指引展开/填入/读模型/测试结果断言; 路由基线更新。
+- 本机配置(不随 git): 为让用户直接试用, 已把 `config.json` 的 `ocrtl.vision.apiBase` 改为 `http://127.0.0.1:1234/v1`、`model=qwen/qwen3-vl-4b`(key 保留但不发给回环; 原 DeepSeek 配置备份于 TEMP 仅用于本次); 旧地址 `https://api.deepseek.com` / `deepseek-flash` 随时可改回。
+- 验证(2026-12-18):
+  - 静态门禁: `run-gates.ps1 -AllowDirty`(未带 `-Smoke`) → **15 PASS / 0 FAIL**, 路由口径 96 条(新增 2 条 L0); GBOOT 新增 LM Studio 指引/按钮断言通过; GPLUG/GCONF/GBOOT 通过; 三语 919 键对齐。
+  - 隔离冒烟: `smoke.ps1 -Port 19250 -Flow` → **SMOKE RESULT pass=15 fail=0**; `backend-flow` **200 PASS / 0 FAIL / 1 SKIP**(新断言: 拒绝云端 `/models`, 缺模型 `/test` 直接报错且不联网/不截屏, 探测不改已存配置), plugin-behavior 67/0, capture-host 26/0/1, 端口/临时目录清理通过。
+  - 真实实例: 18:12 重启新版(窗口 `VRCLiveBoard 控制台`, 就绪); `/api/ocrtl-vision/models` → `{"ok":true,"models":["qwen/qwen3-vl-4b"]}`; `/api/ocrtl-vision/test` → 首张 48.6s, 重测 6.6s, 返回 `"HELLO 世界"`; 已通过 `/api/ocrtl-vision` 把当前 `config.json` 切到本地 LM Studio(仍保留原 Key; 不发给回环); `captureWindow` 本地实测输出 1024×576/2.5s; LM Studio 0.4.31.1 加载 `qwen/qwen3-vl-4b`(3.33GB, Q4_K_M Instruct)约 5.4s、显存约 3.5GB; 具体质量数据见上。
+  - 未测/边界: 未在真正 VR 窗口中点「截图翻译」整链(避免截到桌面/发聊天框; 实机截图用仓库 `测试用截图` 经 `visionTranslate` 本地跑); 4B 小模型存在误译, 不是云端等价替代; 6GB 显存很紧, 建议先关其它占显存程序; 8B/Thinking 未测且不建议。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1372,5 +1392,6 @@
 | 465 | 2026-12-17 | 桌面版首次启动失败: Electron 本地缓存残缺 |
 | 466 | 2026-12-17 | 桌面端周期性卡顿排查: 硬件变量刷新 + OCR 截图并发 |
 | 467 | 2026-12-18 | 本地 OCR 退役: 截图翻译改为纯视觉模型 |
+| 468 | 2026-12-18 | 本地视觉模型指引: LM Studio + Qwen3-VL-4B |
 
 <!-- DEV-NOTES-INDEX:END -->

@@ -217,6 +217,14 @@ async function req(p, opt) { const t = Date.now(); const r = await fetch(BASE + 
       {}
     );
     ok(noVision && noVision.ok === false && String(noVision.error || '').indexOf('视觉模型接口未配置') >= 0, '未配置视觉模型时直接报错, 不再回退本地 OCR');
+    const rm = await req('/api/ocrtl-vision/models', { method: 'POST', body: JSON.stringify({ apiBase: 'https://api.deepseek.com' }) });
+    const jm = JSON.parse(rm.body.toString('utf8'));
+    ok(rm.status === 400 && jm && jm.ok === false && String(jm.error || '').indexOf('只支持') >= 0, '读取本机模型只允许回环地址(拒绝云端地址)');
+    const rt = await req('/api/ocrtl-vision/test', { method: 'POST', body: JSON.stringify({ apiBase: 'http://127.0.0.1:1234/v1', model: '' }) });
+    const jt = JSON.parse(rt.body.toString('utf8'));
+    ok(rt.status === 400 && jt && jt.ok === false && String(jt.error || '').indexOf('视觉模型接口未配置') >= 0, '测试视觉连接缺模型名时直接报错(不联网/不截屏)');
+    const cAfterProbe = await readCfg();
+    ok(cAfterProbe.ocrtl && cAfterProbe.ocrtl.vision.apiBase === 'https://api.deepseek.com', '读取模型/测试连接不会改动已保存的视觉配置');
     const mk = function (mode, defend) { return ocrMod.buildVisionSystemPrompt({ vision: { targetLang: 'zh', promptMode: mode }, security: { promptDefense: defend !== false } }); };
     const pFull = mk('full'), pSmart = mk('smart');
     ok(pFull !== pSmart, '两档提示词内容不同(全量 vs 智能)');

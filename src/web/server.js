@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { setAutostart, isEnabled } = require('../autostart');
 const { diagnose } = require('../diagnose');
-const { runOnce: runOcrTranslate, getLtStatus } = require('../ocrtranslate');
+const { runOnce: runOcrTranslate, getLtStatus, listVisionModels, testVisionConnection } = require('../ocrtranslate');
 const { installPortablePython, existsPython, pyExe } = require('../portablepy');
 const { resolvePython } = require('../pyhelper');
 const { checkUpdate, compareVersions, fetchReleaseInfo } = require('../versioncheck');
@@ -852,6 +852,36 @@ function effPluginSec() {
         persist();
         // 回传生效值, 让界面显示的就是真正存下来的(越界会被夹回来)
         return json(res, 200, { ok: true, ocrtl: { delayMs: c.delayMs || 5000, displayMs: c.displayMs || 8000, loops: c.loops || 2, promptMode: (v.promptMode === 'smart' ? 'smart' : 'full') } });
+      } catch (e) { return json(res, 400, { ok: false, error: String(e.message) }); }
+    });
+  });
+  // 本地视觉模型辅助(2026-12-18): 只读当前表单字段, 不落盘; 读取模型只允许回环地址; 测试只发合成图.
+  function visionWithOverrides(o) {
+    const cur = ((rootConfig.ocrtl || {}).vision) || {};
+    const v = Object.assign({}, cur);
+    if (o.apiBase !== undefined) v.apiBase = String(o.apiBase || '').trim();
+    if (o.model !== undefined) v.model = String(o.model || '').trim();
+    if (o.apiKey !== undefined && String(o.apiKey || '') !== '') v.apiKey = String(o.apiKey);
+    if (o.targetLang !== undefined && o.targetLang) v.targetLang = String(o.targetLang);
+    return v;
+  }
+  on('POST', '/api/ocrtl-vision/models', function (req, res, url) {
+    return readBody(req, function (body) {
+      try {
+        const o = JSON.parse(body || '{}');
+        return listVisionModels(visionWithOverrides(o)).then(function (models) {
+          return json(res, 200, { ok: true, models: models });
+        }).catch(function (e) { return json(res, 400, { ok: false, error: String(e.message) }); });
+      } catch (e) { return json(res, 400, { ok: false, error: String(e.message) }); }
+    });
+  });
+  on('POST', '/api/ocrtl-vision/test', function (req, res, url) {
+    return readBody(req, function (body) {
+      try {
+        const o = JSON.parse(body || '{}');
+        return testVisionConnection(rootConfig.ocrtl || {}, visionWithOverrides(o)).then(function (r) {
+          return json(res, 200, r);
+        }).catch(function (e) { return json(res, 400, { ok: false, error: String(e.message) }); });
       } catch (e) { return json(res, 400, { ok: false, error: String(e.message) }); }
     });
   });

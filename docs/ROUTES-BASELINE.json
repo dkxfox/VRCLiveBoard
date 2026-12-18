@@ -5,7 +5,7 @@
     "1": "一级密码(needL1(res) 或 !unlockState.level1 且回 403)",
     "2": "开发者密码(!unlockState.level2 且回 403)"
   },
-  "updatedAt": "2026-12-01",
+  "updatedAt": "2026-12-18",
   "notes": {
     "POST /api/security": "插件安全策略段零级可\"单向收紧/恢复默认\"; 提示词防线等其余字段一级(条目 98 用户拍板)",
     "POST /api/swearfilter": "开关零级; addWords 一级",
@@ -286,6 +286,18 @@
       "m": "POST",
       "p": "/api/ocrtl-vision",
       "level": 0
+    },
+    {
+      "m": "POST",
+      "p": "/api/ocrtl-vision/models",
+      "level": 0,
+      "note": "读取本机回环(127.0.0.1/localhost) OpenAI 兼容服务的模型列表, 供 LM Studio 本地视觉模型指引选择(W-20261218); 只读不落盘"
+    },
+    {
+      "m": "POST",
+      "p": "/api/ocrtl-vision/test",
+      "level": 0,
+      "note": "发送一张 640x200 合成图(assets/local-vision-test.png)验证当前视觉模型链路(JSON/安全/耗时); 不截屏、不落盘、不写配置"
     },
     {
       "m": "POST",

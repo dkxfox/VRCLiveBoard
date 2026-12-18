@@ -39,6 +39,8 @@ Lite 包不带 electron(需系统 Node 22+), 其余依赖由 npm 按需安装, �
 | Python(便携版或系统版) | PSF-2.0 | 控制台"环境检测"一键安装便携版; 或用户系统已装 | `src/pyhelper.js` 依次找系统 `python` 与 `.pydist\python.exe`; 官方 `python-embed.zip` 自带 `LICENSE.txt` ✓ |
 | winsdk(PyPI) | MIT | pip 安装 | SMTC 媒体助手依赖; 缺失时媒体功能降级并在日志说明 |
 | LiveTranslate(第三方便携程序) | 作者声明(**未核**) | 用户自行下载 | 我们只读它产出的 `transcripts/*.txt`; **不再分发**, 也不进任何 zip |
+| LM Studio | 第三方软件(**需自行确认其条款**) | 用户自行下载安装 | 可选本地视觉模型服务器(默认 `http://127.0.0.1:1234/v1`); **不随包、不自动安装**; 见 `docs/LOCAL-VISION.md` |
+| Qwen3-VL-4B-Instruct (GGUF Q4_K_M) | Apache-2.0 (模型卡) | LM Studio 内搜索下载 | 可选本地视觉模型(约 3.3GB); **不随包**; 用户自行下载; 上游 https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct |
 
 ## 4. 素材
 

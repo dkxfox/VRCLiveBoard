@@ -4,6 +4,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { getCaptureHost } = require('./capturehost');
 const aiPolicy = require('./aiPolicy');
+const VISION_TEST_IMAGE = path.join(__dirname, '..', 'assets', 'local-vision-test.png');
 
 // 游戏截图翻译: 倒计时 -> 截图 VRChat 窗口 -> 多模态视觉模型直接识别并翻译 -> 聊天框输出。
 // 2026-12-18 用户拍板砍掉本地 OCR(tesseract)识别与回退: 视觉模型对花体/方块字的识别质量明显更好,
@@ -163,6 +164,40 @@ async function visionTranslate(cfg, pngPath) {
   if (!translated) throw new Error('未识别到可翻译文字');
   return translated;
 }
+// 本地模型/LM Studio 连接辅助(2026-12-18): 给「读取本机模型」「测试视觉连接」按钮用.
+// 只访问回环地址; 不写配置、不截屏、不消耗云 API(测试按钮本身按当前配置发送一张 640x200 的合成测试图).
+async function listVisionModels(vision) {
+  const v = vision || {};
+  const endpoint = aiPolicy.validateApiBase(v.apiBase);
+  if (!endpoint.ok) throw new Error('AI 接口被安全策略拒绝: ' + endpoint.reason);
+  if (!endpoint.loopback) throw new Error('读取本机模型只支持 http://127.0.0.1 或 http://localhost 地址(LM Studio/Ollama)');
+  const url = String(v.apiBase).replace(/\/+$/, '') + '/models';
+  const headers = Object.assign({}, aiPolicy.authHeaderFor(endpoint, v.apiKey));
+  const resp = await aiPolicy.fetchTextLimited(url, { method: 'GET', headers: headers, signal: AbortSignal.timeout(10000) }, aiPolicy.DEFAULT_MAX_RESPONSE_BYTES);
+  if (!resp.ok) throw new Error('读取模型列表失败 HTTP ' + resp.status + ' ' + String(resp.text || '').slice(0, 120));
+  let j;
+  try { j = JSON.parse(resp.text); } catch (e) { throw new Error('模型列表返回格式异常'); }
+  const arr = Array.isArray(j && j.data) ? j.data : [];
+  return arr.map(function (x) { return x && x.id ? String(x.id) : ''; }).filter(function (id) { return id && !/embed|rerank/i.test(id); }).slice(0, 100);
+}
+async function testVisionConnection(ocrtlCfg, overrides) {
+  const base = ocrtlCfg || {};
+  const vision = Object.assign({}, base.vision || {});
+  const o = overrides || {};
+  if (o.apiBase !== undefined) vision.apiBase = String(o.apiBase || '').trim();
+  if (o.model !== undefined) vision.model = String(o.model || '').trim();
+  if (o.apiKey !== undefined && String(o.apiKey || '') !== '') vision.apiKey = String(o.apiKey);
+  if (o.targetLang !== undefined && o.targetLang) vision.targetLang = String(o.targetLang);
+  // 测试图是「HELLO 世界」海报: 强制全量模式, 避免智能模式把测试图当成装饰字直接返回空;
+  // 同时仍走用户的输出安全设置, 验证真实视觉链路(JSON 解析/注入词库)。
+  vision.promptMode = 'full';
+  const cfg = { vision: vision, security: base.security || {} };
+  if (!visionConfigured(cfg)) throw new Error('视觉模型接口未配置: 请填写接口地址与模型名');
+  if (!fs.existsSync(VISION_TEST_IMAGE)) throw new Error('缺少测试图片 assets/local-vision-test.png');
+  const t0 = Date.now();
+  const translated = await visionTranslate(cfg, VISION_TEST_IMAGE);
+  return { ok: true, translated: translated, model: vision.model, elapsedMs: Date.now() - t0, vision: true };
+}
 let running = false;
 let lastCapturePath = null;   // 本次截图临时文件(用完即删, M-20260911-26)
 
@@ -187,8 +222,13 @@ function captureWindow(cfg, logger) {
   const outPath = path.join(require('os').tmpdir(), 'vrcb-ocr-' + process.pid + '-' + Date.now() + '-' + ((Math.random() * 1e6) | 0) + '.png');
   lastCapturePath = outPath;
   const winTitle = String(cap.windowTitle || cfg.windowTitle || 'VRChat');
-  const opt = { mode: mode, out: outPath, scale: 2 };
-  if (mode === 'screen') { opt.maxdim = 1920; }   // 全屏也设上限(M-20260911-38): 4K×2 曾是 133MB 位图, 现在先压到 1920 再 2 倍放大
+  // 本地小模型(LM Studio/Ollama)对高分辨率截图非常慢: 实测 1920×1080 单张 >100s, 960~1024 长边约 5~15s。
+  // 回环地址自动改用长边 1024 + 不放大; 云端视觉保持原行为(2x / 全屏 1920)。
+  let localVision = false;
+  try { localVision = !!aiPolicy.validateApiBase(((cfg && cfg.vision) || {}).apiBase || '').loopback; } catch (e) {}
+  const opt = { mode: mode, out: outPath, scale: localVision ? 1 : 2 };
+  if (localVision) { opt.maxdim = 1024; }
+  else if (mode === 'screen') { opt.maxdim = 1920; }   // 全屏也设上限(M-20260911-38): 4K×2 曾是 133MB 位图, 现在先压到 1920 再 2 倍放大
   if (mode === 'window') {
     opt.title = winTitle;
     opt.foreground = true;
@@ -332,4 +372,4 @@ function getLtStatus(cfg) {
     return { found: true, model: s.model, apiBaseHost: host, targetLang: s.targetLang };
   } catch (e) { return { found: false }; }
 }
-module.exports = { runOnce, getLtStatus, DEFAULT_BLOCK_WORDS, sanitizeTranslation, checkCaptureReply, captureWindow, buildVisionSystemPrompt, promptModeOf, PROMPT_MODES, visionTranslate, buildVisionPayloads };
+module.exports = { runOnce, getLtStatus, DEFAULT_BLOCK_WORDS, sanitizeTranslation, checkCaptureReply, captureWindow, buildVisionSystemPrompt, promptModeOf, PROMPT_MODES, visionTranslate, buildVisionPayloads, listVisionModels, testVisionConnection };
