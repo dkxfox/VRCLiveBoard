@@ -1223,7 +1223,7 @@
 - 验证(2026-12-17 22:22–22:28 最终重启): 启动到核心就绪 19s(22:22:17→22:22:36, 依赖已热; 冷启动时曾达 2–4 分钟), 控制台窗口自动变为 `VRCLiveBoard 控制台` 并正常显示; `/api/status` 30s 探针 60/60 次 200, p50 **1ms** / p90 **2ms** / p99 **45ms** / max 45ms; 完整 300s perf 会话(287 samples) p50 **19ms** / p90 **22ms** / p99 **145ms** / max **503ms**, 3 次 >=80ms 尖峰(启动期 18.5s 503ms; 88s/158.6s 约 146ms), `slowOps={}`、无 hardware/ocrregion tick(仅 media 6.4s); `/api/env` 147ms; app.log 无 capture 重试。
 - 门禁: `run-gates.ps1 -AllowDirty`(按用户指示绕过 G4, 未带 `-Smoke`) → **15 PASS / 0 FAIL**; mixer core 沿用上一轮本机 **19 PASS / 0 FAIL / 2 SKIP**(缺 VB-CABLE, 本轮未改混音台代码)。
 - 未做/风险: 从 Z: 冷启动加载依赖仍极慢(网络盘 + 便携 Python/Node 模块; 实测 input engine 104s、osc 91s), 长期实机建议把工作副本或至少 `node_modules`/`.pydist` 放本地盘; `resolvePython` 首调用在启动时仍同步一次(热后约数秒, 冷时 ~21s); `/api/health` 的 portCheck 仍偏重, 存活探针请用 `/api/status`; 本次未做实机混音试听(本机无 VB-CABLE, 设备仍需重选); LOG 有一条既有 `applyLang: Cannot read properties of undefined (reading 'length')`(bdVar 是 button 却按 options 访问, 被 catch, 不阻界面)。OCR 区域源已关, 保持关闭。
-## 467. 本地 OCR 退役: 截图翻译改为纯视觉模型(2026-12-18)
+## 467. 本地 OCR 退役: 截图翻译改为纯视觉模型(2026-12-18, 代码 `0854311`)
 - 决策(用户原话要点): "本地 OCR 这个识别功能砍掉。原先 DeepSeek 还没有视觉方案; 现在主流 AI 模型都有视觉能力, 本地千问小模型也有; 方块字识别精度比没做专门优化的 OCR 高不少。本来想留着做后备方案, 现在没必要了。"
   → 对应 ISSUES `M-20260928-01` 的 (a) 只砍本地路线, **保留多模态视觉模型与截图翻译**; 语音字幕(LiveTranslate)不受影响。
 - 范围(本地 tesseract 全部退出):

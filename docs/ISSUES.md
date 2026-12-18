@@ -31,7 +31,7 @@
 - 改动: 删除 `plugins/ocrregion.js` 与 `tesseract.js` / `@tesseract.js-data/*` 依赖；`ocrtranslate.js` 去掉 OCR worker、LiveTranslate 翻译回退与 mode 分流，仅保留视觉模型；未配置视觉接口时直接报错；默认配置与启动迁移清理 `sources.ocrregion` / `ocrtl.mode` / ocrregion 插件记录；前端移除"识别方式"下拉与 OCR 来源/结果文案；三语字典 909→901；`THIRD-PARTY`/`SECURITY-BASELINE`/`make-dist`/`plugin-check`/`config-contract`/`frontend-boot`/`backend-flow` 同步；当前 `config.json` 由启动迁移清理。
 - 保留: 多模态视觉截图翻译、截图区域/预览/倒计时/翻译范围/安全设置；LiveTranslate 语音字幕与状态检测；`ocrtl`/`/api/ocrtl*`/`ocrState`/`ocrResult` 作为内部兼容名保留。`plugins/bilibili-live` 的 DEFAULT_PROTECTED 仍含历史 id `ocrregion`（源已不存在、不改以保持插件授权哈希）。
 - 验证: 见 DEV-NOTES 467（静态门禁、隔离冒烟与重启后 UI/配置清理结果）。
-- 关联: DEV-NOTES 467；M-20260928-01 已标 FIXED
+- 关联: DEV-NOTES 467；代码提交 `0854311`；M-20260928-01 已标 FIXED
 
 ## 2026-12-17 收口（已修复）
 
