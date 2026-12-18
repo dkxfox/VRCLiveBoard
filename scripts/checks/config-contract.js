@@ -164,5 +164,38 @@ try {
 }
 if (!mgLogBad) say('OK', '退役插件迁移落盘: 首次启动清理三处并写回, 仅记 1 条 INFO; 再次启动幂等且不再记日志');
 
+// 10. 本地 OCR 退役(2026-12-18 用户拍板): 默认配置不得再有 ocrregion 源 / ocrtl.mode;
+//     旧配置里的源、识别方式字段与 ocrregion 插件记录要被清掉, 视觉/截图/安全等其它段保留。
+let ocrBad = 0;
+if (get(def, 'sources.ocrregion') !== undefined) { say('FAIL', 'config.default 仍含 sources.ocrregion(本地 OCR 已退役)'); ocrBad++; }
+if (get(def, 'ocrtl.mode') !== undefined) { say('FAIL', 'config.default 仍含 ocrtl.mode(本地 OCR 已退役, 识别方式字段应删除)'); ocrBad++; }
+const legacyOcr = {
+  sources: { pages: { enabled: true }, hardware: { enabled: false }, ocrregion: { enabled: true, region: { title: 'LiveTranslate Subtitle' } } },
+  ocrtl: { mode: 'ocr', delayMs: 5000, vision: { apiBase: 'https://api.deepseek.com', model: 'qwen-vl', promptMode: 'smart' }, capture: { mode: 'window', region: { x: 1, y: 2, w: 3, h: 4 } }, security: { promptDefense: true }, liveTranslateDir: 'C:\\keep' },
+  pluginApprovals: { ocrregion: { hash: 'old', at: 1 }, 'camera-path': { hash: 'keep', at: 2 } },
+  pluginEnabled: ['friend-welcome', 'ocrregion', 'camera-path', 'ocrregion'],
+  plugins: { ocrregion: { lines: 2 }, 'camera-path': { preset: 'a' } },
+  other: { nested: [1, 2] }
+};
+const legacyOcrBefore = JSON.stringify(legacyOcr);
+const ro = configio.pruneRetiredOcrConfig(legacyOcr);
+if (!(ro && ro.changed === true)) { say('FAIL', 'OCR 迁移: 有残留时应 changed=true'); ocrBad++; }
+if (JSON.stringify(legacyOcr) !== legacyOcrBefore) { say('FAIL', 'OCR 迁移: 纯函数不得修改入参'); ocrBad++; }
+if (hasOwn(ro.config.sources, 'ocrregion') || !ro.config.sources.pages || !ro.config.sources.hardware) { say('FAIL', 'OCR 迁移: 只清 sources.ocrregion, 保留其它数据源'); ocrBad++; }
+if (hasOwn(ro.config.ocrtl, 'mode') || !ro.config.ocrtl.vision || !ro.config.ocrtl.capture || !ro.config.ocrtl.security || ro.config.ocrtl.liveTranslateDir !== 'C:\\keep' || ro.config.ocrtl.delayMs !== 5000) { say('FAIL', 'OCR 迁移: 只清 ocrtl.mode, 保留视觉/截图/安全/LiveTranslate 检测设置'); ocrBad++; }
+if (hasOwn(ro.config.pluginApprovals, 'ocrregion') || ro.config.pluginEnabled.join(',') !== 'friend-welcome,camera-path' || hasOwn(ro.config.plugins, 'ocrregion') || !ro.config.plugins['camera-path']) { say('FAIL', 'OCR 迁移: 只清 ocrregion 的三处插件记录, 保留其它插件'); ocrBad++; }
+if (ro.config.other !== legacyOcr.other) { say('FAIL', 'OCR 迁移: 其它配置段应原样保留'); ocrBad++; }
+const ro2 = configio.pruneRetiredOcrConfig(ro.config);
+if (!(ro2.changed === false && ro2.config === ro.config)) { say('FAIL', 'OCR 迁移: 再跑一次必须幂等'); ocrBad++; }
+const onlySrc = configio.pruneRetiredOcrConfig({ sources: { ocrregion: {} } });
+const onlyMode = configio.pruneRetiredOcrConfig({ ocrtl: { mode: 'vision', vision: { model: 'm' } } });
+const onlyPlug = configio.pruneRetiredOcrConfig({ pluginApprovals: { ocrregion: {} }, pluginEnabled: ['ocrregion'], plugins: { ocrregion: {} } });
+if (!(onlySrc.changed && onlyMode.changed && onlyPlug.changed) || onlySrc.config.sources.ocrregion || onlyMode.config.ocrtl.mode || onlyPlug.config.pluginEnabled.length) { say('FAIL', 'OCR 迁移: 单字段残留也应分别触发清理并保留空对象/空数组'); ocrBad++; }
+const cleanOcr = { sources: { pages: {} }, ocrtl: { vision: { model: 'm' } }, pluginEnabled: ['friend-welcome'] };
+const cleanOcrBefore = JSON.stringify(cleanOcr);
+const roc = configio.pruneRetiredOcrConfig(cleanOcr);
+if (!(roc.changed === false && roc.config === cleanOcr && JSON.stringify(cleanOcr) === cleanOcrBefore)) { say('FAIL', 'OCR 迁移: 无残留时不得改配置/标记 changed'); ocrBad++; }
+if (!ocrBad) say('OK', '本地 OCR 退役: 默认配置无 ocrregion/mode; 旧配置清理源/识别方式/插件记录, 保留视觉设置, 幂等');
+
 console.log('  ---- ' + fail + ' FAIL / ' + warn + ' WARN ----');
 process.exit(fail ? 1 : 0);

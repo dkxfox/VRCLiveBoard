@@ -1,9 +1,6 @@
 node_modules/
 logs/
 *.log
-.ocr-cache/
-.ocr-langs/
-.ocr-tmp.png
 .electron-cache/
 .pydist/
 autostart.bat

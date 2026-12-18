@@ -182,7 +182,7 @@ node plugins\bilibili-live\test\run-all.js                       # 插件离线�
 | `dist\公开版\` 旧版本包 | 只留**当前版本**(打包前目录先清空) | `make-dist.ps1` 自动 |
 | `审计报告-AUDIT-*.txt`(仓库根) | **永久保留** —— 发布证据链, 不参与清理 | 人工 |
 | `logs\`(用户侧 app.log / boot.log / 插件审计日志等) | 超 100KB 只留尾部 100KB; 超 30 天删除; 残留截图临时文件超 1 天删除; 旧版本 electron 缓存删除 | `src/housekeeping.js` 每 6h 自动 |
-| `.electron-cache` / `.pydist` / `.ocr-langs`(开发机) | **保留**(删了要重新下载或编译); 空间紧张时再删, 删前在 DEV-NOTES 记一条 | 人工 |
+| `.electron-cache` / `.pydist`(开发机) | **保留**(删了要重新下载或编译); 空间紧张时再删, 删前在 DEV-NOTES 记一条 | 人工 |
 | `config.json.bak` 及任何含口令/密钥的副本 | **立刻删** —— 属机密面(secret-scan 会扫到) | 人工 |
 | `DEV-NOTES.md` / `ISSUES.md` / `docs` 下的基线 | 永久, **只归档不删除**(历史本身就是证据); `DEV-NOTES.md` 只保留最近两个发布版本, 更早条目在 `docs/DEV-NOTES-ARCHIVE.md` | 人工 |
 | 临时脚本与中间产物 | 一律写 `$env:TEMP`, 不落仓库(PROCESS-04 §11 第 6 条) | 人工 |

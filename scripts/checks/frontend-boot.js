@@ -384,7 +384,7 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
       runUi(s, order4(ROOT));
       return s;
     };
-    const okSb = mk({ ok: true, result: { ocr: 'OCR原文内容', translated: '译文内容', model: 'test-model' } });
+    const okSb = mk({ ok: true, result: { translated: '视觉译文内容', model: 'test-model', vision: true } });
     const okBtn = okSb.document.getElementById('btnShot'), okMsg = okSb.document.getElementById('shotMsg'), okOut = okSb.document.getElementById('shotOut');
     if (!okMsg) problems.push('index.html 缺少 #shotMsg(截图翻译的按钮旁提示)');
     else if (!okOut) problems.push('index.html 缺少 #shotOut(截图翻译的结果块)');
@@ -392,8 +392,8 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     else {
       await okBtn.onclick();
       const txt = String(okOut.textContent || '');
-      if (txt.indexOf('OCR原文内容') < 0) problems.push('截图翻译结束后没有把 OCR 原文写进 #shotOut');
-      if (txt.indexOf('译文内容') < 0) problems.push('截图翻译结束后没有把译文写进 #shotOut');
+      if (txt.indexOf('视觉译文内容') < 0) problems.push('截图翻译结束后没有把视觉模型译文写进 #shotOut');
+      if (txt.indexOf('test-model') < 0) problems.push('截图翻译结果没有显示视觉模型名');
       if (String(okOut.style.display) !== 'block') problems.push('#shotOut 结果块没有显示出来');
       if (okBtn.disabled) problems.push('截图翻译结束后按钮没有恢复可点');
     }
@@ -405,7 +405,7 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     }
     if (alerts) problems.push('截图翻译仍然弹对话框(alert ' + alerts + ' 次), 旧版是按钮旁的内联提示');
   } catch (e) { problems.push('截图翻译提示断言异常: ' + e.message); }
-  // 识别方式与三个参数必须"改了立刻落盘"(M-20260911-23): 面板上的值读自 config, 只读不写 = 改了等于没改
+  // 本地 OCR/识别方式已退役(2026-12-18): 不再有 #transMode; 翻译范围与三个参数仍必须"改了立刻落盘"。
   try {
     const { uiJsOrder: order5 } = require('./_ui-files.js');
     const s5 = makeSandbox();
@@ -414,29 +414,22 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     s5.fetch = async function (u, o) { calls.push({ url: String(u), opt: o || {} }); return def5(u, o); };
     runUi(s5, order5(ROOT));
     const modeSel = s5.document.getElementById('transMode');
-    if (!modeSel) problems.push('index.html 缺少 #transMode(识别方式)');
-    // 自绘下拉(F-20260929-02): 这类控件的"接线证据"是 __dsel.onChange 注册过, 且能真的发出 change。
-    // 断言方式与用户操作等价: 先 set 再 fire(不是伪造值)。
-    else if (s5.window && s5.window.__dsel && typeof s5.window.__dsel.get === 'function' && s5.window.__dsel.get('transMode') !== undefined) {
-      s5.window.__dsel.set('transMode', 'vision');
-      s5.window.__dsel.fire('transMode');
+    if (modeSel) problems.push('index.html 仍有 #transMode(识别方式/本地 OCR 已退役)');
+    const scopeSel = s5.document.getElementById('transScope');
+    // 自绘下拉(F-20260929-02): 断言方式与用户操作等价: 先 set 再 fire(不是伪造值)。
+    if (scopeSel && s5.window && s5.window.__dsel && typeof s5.window.__dsel.get === 'function' && s5.window.__dsel.get('transScope') !== undefined) {
+      s5.window.__dsel.set('transScope', 'smart');
+      s5.window.__dsel.fire('transScope');
       await new Promise(function (r) { setTimeout(r, 0); });
-      const hit0 = calls.filter(function (c) { return c.url.indexOf('/api/ocrtl-vision') >= 0 && String(c.opt.body || '').indexOf('vision') >= 0; })[0];
-      if (!hit0) problems.push('自绘下拉 #transMode 改识别方式没有把 mode 发到 /api/ocrtl-vision');
-    }
-    else if (typeof modeSel.onchange !== 'function') problems.push('#transMode 未接线(改了识别方式不会落盘, 重启回默认)');
-    else {
-      modeSel.value = 'vision';
-      modeSel.onchange();
-      await new Promise(function (r) { setTimeout(r, 0); });
-      const hit = calls.filter(function (c) { return c.url.indexOf('/api/ocrtl-vision') >= 0 && String(c.opt.body || '').indexOf('vision') >= 0; })[0];
-      if (!hit) problems.push('改识别方式没有把 mode 发到 /api/ocrtl-vision(重启不会保存)');
+      const hit0 = calls.filter(function (c) { return c.url.indexOf('/api/ocrtl-vision') >= 0 && String(c.opt.body || '').indexOf('promptMode') >= 0 && String(c.opt.body || '').indexOf('smart') >= 0; })[0];
+      if (!hit0) problems.push('自绘下拉 #transScope 改翻译范围没有把 promptMode 发到 /api/ocrtl-vision');
+      if (hit0 && String(hit0.opt.body || '').indexOf('mode') >= 0) problems.push('#transScope 落盘请求不应再带 mode(识别方式已退役)');
     }
     for (const id5 of ['ocrDelay', 'ocrDisplay', 'ocrLoops']) {
       const el5 = s5.document.getElementById(id5);
       if (el5 && typeof el5.onchange !== 'function') problems.push('#' + id5 + ' 未接线(改了不会落盘)');
     }
-  } catch (e) { problems.push('识别方式落盘断言异常: ' + e.message); }
+  } catch (e) { problems.push('翻译范围/参数落盘断言异常: ' + e.message); }
   // 页内提示条(M-20260911-24): alert 全部换成 note(), 得真能显示出来
   try {
     const { uiJsOrder: order6 } = require('./_ui-files.js');

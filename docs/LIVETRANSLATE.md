@@ -1,5 +1,7 @@
 # LiveTranslate 接入调研(2026-01 实测)
 
+> **2026-12-18 状态**: 本地 OCR 已按用户拍板彻底移除(`plugins/ocrregion.js`、`tesseract.js` 依赖及截图翻译的 OCR 回退); 截图翻译只走多模态视觉模型。本文档保留转录文件接入方案与历史调研, OCR 相关内容仅为历史记录。
+
 软件: LiveTranslate-portable-v2026.06.06(Python 3.12 + uv,SenseVoice Small ASR + LLM 翻译,RTX CUDA)。
 目录: C:\Users\10166\Downloads\LiveTranslate-portable-v2026.06.06\LiveTranslate
 
@@ -25,5 +27,5 @@
 ## 实现状态(VRCLiveBoard plugins/)
 
 1. **livetranslate.js(已实现,沙箱端到端验证通过)**: 每 1.5s 扫描 transcriptsDir 下最新的 *_translation.txt,取最后 N 行(config.lines,默认 2),去除 [HH:MM:SS] 前缀后作为聊天框文本;文件 mtime 超过 maxAgeMs(默认 12s)视为停止说话,自动让位给其他源。优先级 40(临时推送 80 > 媒体 30 > 硬件 10 > 轮播 5)。
-2. **ocrregion.js(已实现,兜底)**: 默认停用。用 PowerShell UIA 按窗口标题 "LiveTranslate Subtitle" 自动定位悬浮窗矩形(窗口被拖动也能跟上),截图后 tesseract.js + chi_sim 离线 OCR(白字黑底无需反色,实测准确)。注意: 截图取的是屏幕最上层像素,悬浮窗被遮挡时 OCR 无效(LiveTranslate 自带 Top-most 开关可解决);转录文件方案不受遮挡影响,因此优先用文件。
-3. 沙箱实测结论: 中文 OCR 两种配色均识别正确;真实屏幕截图+OCR 链路可用;WinRT(SMTC)在沙箱内不可测,用户桌面可用。
+2. **ocrregion.js(已退役,2026-12-18)**: 本地 OCR 区域字幕源及 `tesseract.js` 依赖已删除; 不再作为语音字幕或截图翻译的后备方案。用户选择直接使用多模态视觉模型做识别翻译。
+3. 沙箱实测结论(历史): 中文 OCR 两种配色均识别正确;WinRT(SMTC)在沙箱内不可测,用户桌面可用。

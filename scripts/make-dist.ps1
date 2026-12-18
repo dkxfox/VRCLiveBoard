@@ -39,7 +39,7 @@ $exclAbs = @($dist) + @($pe.dirs | ForEach-Object { Join-Path $p $_ }) + $exclDi
 
 Write-Output '==== 1. integrity check ===='
 $problems = @()
-$required = @('package.json','config.json','config.default.json','启动.bat','启动桌面版.bat','使用说明.txt','软件图标.png','官方可选插件\说明-如何装回插件.txt','src\main.js','src\composer.js','src\osc.js','src\ocrtranslate.js','src\vrcstatus.js','src\housekeeping.js','src\diagnose.js','src\autostart.js','src\helpers\smtc.py','src\helpers\screen_capture.ps1','src\helpers\capture_core.ps1','src\helpers\capture_host.ps1','src\capturehost.js','src\web\server.js','src\web\public\index.html','src\sources\hardware.js','src\sources\media.js','src\sources\pages.js','plugins\livetranslate.js','plugins\ocrregion.js','plugins\friend-welcome\vendor\xlsx.js','plugins\friend-welcome\vendor\dist\cpexcel.js','plugins\scheduled-board\vendor\xlsx.js','plugins\scheduled-board\vendor\dist\cpexcel.js','electron\main.js','electron\app.ico','scripts\ensure-deps.js','scripts\install-electron.js','docs\DEV-NOTES.md','README.md')
+$required = @('package.json','config.json','config.default.json','启动.bat','启动桌面版.bat','使用说明.txt','软件图标.png','官方可选插件\说明-如何装回插件.txt','src\main.js','src\composer.js','src\osc.js','src\ocrtranslate.js','src\vrcstatus.js','src\housekeeping.js','src\diagnose.js','src\autostart.js','src\helpers\smtc.py','src\helpers\screen_capture.ps1','src\helpers\capture_core.ps1','src\helpers\capture_host.ps1','src\capturehost.js','src\web\server.js','src\web\public\index.html','src\sources\hardware.js','src\sources\media.js','src\sources\pages.js','plugins\livetranslate.js','plugins\friend-welcome\vendor\xlsx.js','plugins\friend-welcome\vendor\dist\cpexcel.js','plugins\scheduled-board\vendor\xlsx.js','plugins\scheduled-board\vendor\dist\cpexcel.js','electron\main.js','electron\app.ico','scripts\ensure-deps.js','scripts\install-electron.js','docs\DEV-NOTES.md','README.md')
 foreach ($f in $required) {
   if (-not (Test-Path (Join-Path $p $f))) { $problems += ('missing: ' + $f) }
 }
@@ -49,7 +49,7 @@ foreach ($b in @('启动.bat','启动桌面版.bat')) {
   if (-not $raw.Contains([char]13 + [char]10)) { $problems += ($b + ': not CRLF') }
   if ($raw -match '[\u4e00-\u9fff]') { $problems += ($b + ': contains CJK chars') }
 }
-foreach ($d in @('osc','systeminformation','tesseract.js','@tesseract.js-data\chi_sim','@tesseract.js-data\jpn','electron\dist\electron.exe')) {
+foreach ($d in @('osc','systeminformation','electron\dist\electron.exe')) {
   if (-not (Test-Path (Join-Path $p ('node_modules\' + $d)))) { $problems += ('missing dep: node_modules\' + $d) }
 }
 Write-Output '== 1b. secret scan (sk- keys) =='

@@ -117,4 +117,65 @@ function migrateRetiredPluginConfig(configPath, config, logger) {
   return r.config;
 }
 
-module.exports = { loadConfig: loadConfig, writeConfigAtomic: writeConfigAtomic, safeParse: safeParse, applyInPlace: applyInPlace, pruneRetiredPluginConfig: pruneRetiredPluginConfig, migrateRetiredPluginConfig: migrateRetiredPluginConfig, RETIRED_PLUGIN_ID: RETIRED_PLUGIN_ID };
+// 退役本地 OCR 配置清理(2026-12-18): 用户拍板砍掉本地 tesseract 识别(截图翻译只走视觉模型, OCR 区域源取消)。
+// 旧 config.json 残留的 sources.ocrregion、ocrtl.mode、ocrregion 的插件记录/设置要清掉, 避免界面/排查里
+// 继续出现已不存在的开关; 其它配置段(视觉接口/截图区域/安全词库/LiveTranslate 检测)一律保留。
+const RETIRED_OCR_ID = 'ocrregion';
+function pruneRetiredOcrConfig(config) {
+  const removed = { source: 0, mode: 0, approvals: 0, enabled: 0, settings: 0 };
+  const result = { changed: false, removed: removed, config: config };
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return result;
+  let next = null;
+  const out = function () { if (!next) next = Object.assign({}, config); return next; };
+
+  const sources = config.sources;
+  if (sources && typeof sources === 'object' && !Array.isArray(sources) && Object.prototype.hasOwnProperty.call(sources, RETIRED_OCR_ID)) {
+    const copy = Object.assign({}, sources);
+    delete copy[RETIRED_OCR_ID];
+    out().sources = copy;
+    removed.source = 1;
+  }
+  const ocrtl = config.ocrtl;
+  if (ocrtl && typeof ocrtl === 'object' && !Array.isArray(ocrtl) && Object.prototype.hasOwnProperty.call(ocrtl, 'mode')) {
+    const copy = Object.assign({}, ocrtl);
+    delete copy.mode;
+    out().ocrtl = copy;
+    removed.mode = 1;
+  }
+  const approvals = config.pluginApprovals;
+  if (approvals && typeof approvals === 'object' && !Array.isArray(approvals) && Object.prototype.hasOwnProperty.call(approvals, RETIRED_OCR_ID)) {
+    const copy = Object.assign({}, approvals);
+    delete copy[RETIRED_OCR_ID];
+    out().pluginApprovals = copy;
+    removed.approvals = 1;
+  }
+  if (Object.prototype.hasOwnProperty.call(config, 'pluginEnabled') && Array.isArray(config.pluginEnabled)) {
+    const kept = config.pluginEnabled.filter(function (id) { if (id === RETIRED_OCR_ID) { removed.enabled++; return false; } return true; });
+    if (kept.length !== config.pluginEnabled.length) out().pluginEnabled = kept;
+  }
+  const plugins = config.plugins;
+  if (plugins && typeof plugins === 'object' && !Array.isArray(plugins) && Object.prototype.hasOwnProperty.call(plugins, RETIRED_OCR_ID)) {
+    const copy = Object.assign({}, plugins);
+    delete copy[RETIRED_OCR_ID];
+    out().plugins = copy;
+    removed.settings = 1;
+  }
+  if (next) { result.changed = true; result.config = next; }
+  return result;
+}
+function migrateRetiredOcrConfig(configPath, config, logger) {
+  const r = pruneRetiredOcrConfig(config);
+  if (!r.changed) return config;
+  let saveError = null;
+  try { writeConfigAtomic(configPath, r.config); } catch (e) { saveError = e; }
+  try {
+    if (saveError) {
+      if (logger && logger.warn) logger.warn('[配置] 已清理退役本地 OCR 的内存残留, 但写回 config.json 失败(下次启动重试): ' + ((saveError && saveError.message) || saveError));
+    } else if (logger && logger.info) {
+      logger.info('[配置] 已清理退役本地 OCR 配置(ocrregion 源 ' + r.removed.source + ' / 识别方式字段 ' + r.removed.mode + ' / 授权 ' + r.removed.approvals + ' / 启用 ' + r.removed.enabled + ' / 插件设置 ' + r.removed.settings + ')并写回 config.json; 截图翻译已改为纯视觉模型');
+    }
+  } catch (e) {}
+  return r.config;
+}
+
+module.exports = { loadConfig: loadConfig, writeConfigAtomic: writeConfigAtomic, safeParse: safeParse, applyInPlace: applyInPlace, pruneRetiredPluginConfig: pruneRetiredPluginConfig, migrateRetiredPluginConfig: migrateRetiredPluginConfig, pruneRetiredOcrConfig: pruneRetiredOcrConfig, migrateRetiredOcrConfig: migrateRetiredOcrConfig, RETIRED_PLUGIN_ID: RETIRED_PLUGIN_ID, RETIRED_OCR_ID: RETIRED_OCR_ID };

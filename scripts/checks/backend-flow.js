@@ -177,27 +177,26 @@ async function req(p, opt) { const t = Date.now(); const r = await fetch(BASE + 
     await req('/api/plugins/disable', { method: 'POST', body: JSON.stringify({ id: 'bilibili-live' }) });
   } catch (e) { ok(false, '插件完好性用例异常: ' + e.message); }
 
-  // ⑦ 截图翻译设置落盘(M-20260911-23): 面板上的识别方式与参数都读自 config, 必须能写回去(否则重启回默认)
+  // ⑦ 截图翻译设置落盘(M-20260911-23 / 2026-12-18 视觉-only): 本地 OCR 与 mode 已退役, 只落盘视觉/范围/三个参数。
   try {
     const cfgPath = path.join(ROOT, 'config.json');
     const readCfg = async function () { return JSON.parse((await req('/api/config')).body.toString('utf8')); };
     ok((await readCfg()).ocrtl.vision.promptMode === 'full', '翻译范围默认 full(全量: 老用户行为不变)');
-    const r7 = await req('/api/ocrtl-vision', { method: 'POST', body: JSON.stringify({ mode: 'vision', loops: 99, delayMs: 1 }) });
+    ok((await readCfg()).ocrtl.mode === undefined, '识别方式字段已移除(截图翻译只走视觉模型)');
+    const r7 = await req('/api/ocrtl-vision', { method: 'POST', body: JSON.stringify({ mode: 'ocr', loops: 99, delayMs: 1 }) });
     const j7 = JSON.parse(r7.body.toString('utf8'));
     ok(r7.status === 200 && j7.ok === true, '保存截图翻译设置接口 200');
-    ok(j7.ocrtl && j7.ocrtl.mode === 'vision', '回传生效值(识别方式 vision)');
+    ok(j7.ocrtl && j7.ocrtl.mode === undefined, '旧 mode 参数已忽略, 不回传识别方式');
     ok(j7.ocrtl && j7.ocrtl.loops === 10 && j7.ocrtl.delayMs === 1000, '越界参数被夹回合法范围(loops 99->10, delayMs 1->1000)');
     const c7 = await readCfg();
-    ok(c7.ocrtl && c7.ocrtl.mode === 'vision', '识别方式进入运行中的配置(重启读的就是它)');
-    ok(c7.ocrtl && c7.ocrtl.vision && typeof c7.ocrtl.vision.apiBase === 'string', '保存识别方式没有顺手清掉 vision 段');
+    ok(c7.ocrtl && c7.ocrtl.mode === undefined, '运行配置里不再有识别方式字段');
+    ok(c7.ocrtl && c7.ocrtl.vision && typeof c7.ocrtl.vision.apiBase === 'string', '保存参数没有顺手清掉 vision 段');
     if (fs.existsSync(cfgPath)) {
       const disk = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
-      ok(disk.ocrtl && disk.ocrtl.mode === 'vision', '识别方式已落盘到 config.json(真持久化)');
+      ok(disk.ocrtl && disk.ocrtl.mode === undefined, '旧 mode 没有落盘到 config.json');
     } else note('未找到 config.json, 跳过落盘断言');
-    await req('/api/ocrtl-vision', { method: 'POST', body: JSON.stringify({ mode: 'bogus' }) });
-    ok((await readCfg()).ocrtl.mode === 'vision', '非法识别方式被忽略(仍是 vision)');
     await req('/api/ocrtl-vision', { method: 'POST', body: JSON.stringify({ mode: 'auto', loops: 2, delayMs: 5000, displayMs: 8000 }) });
-    ok((await readCfg()).ocrtl.mode === 'auto', '用例结束后恢复默认 auto');
+    ok((await readCfg()).ocrtl.mode === undefined, '历史 mode 参数再发也不会写回配置');
     // 翻译范围两档(2026-09-12): 写进去 / 落盘 / 非法值被忽略 / 用完恢复
     const rS = await req('/api/ocrtl-vision', { method: 'POST', body: JSON.stringify({ promptMode: 'smart' }) });
     const jS = JSON.parse(rS.body.toString('utf8'));
@@ -210,6 +209,14 @@ async function req(p, opt) { const t = Date.now(); const r = await fetch(BASE + 
     ok((await readCfg()).ocrtl.vision.promptMode === 'full', '用例结束后恢复 full');
     // 提示词形状(M-20260912-xx): 两档必须真的不同, 且范围不影响防注入底线
     const ocrMod = require(path.join(ROOT, 'src', 'ocrtranslate.js'));
+    ok(typeof ocrMod.ocrImage === 'undefined' && typeof ocrMod.translateText === 'undefined', '本地 OCR 路径已移除(tesseract/翻译服务回退代码不存在)');
+    const noVision = await ocrMod.runOnce(
+      { vision: {} },
+      { ocrState: null, pushTransient: function () {} },
+      { warn: function () {}, error: function () {}, info: function () {} },
+      {}
+    );
+    ok(noVision && noVision.ok === false && String(noVision.error || '').indexOf('视觉模型接口未配置') >= 0, '未配置视觉模型时直接报错, 不再回退本地 OCR');
     const mk = function (mode, defend) { return ocrMod.buildVisionSystemPrompt({ vision: { targetLang: 'zh', promptMode: mode }, security: { promptDefense: defend !== false } }); };
     const pFull = mk('full'), pSmart = mk('smart');
     ok(pFull !== pSmart, '两档提示词内容不同(全量 vs 智能)');

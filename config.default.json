@@ -74,26 +74,12 @@
                                           "maxAgeMs":  12000,
                                           "lines":  2,
                                           "transcriptsDir":  ""
-                                      },
-                    "ocrregion":  {
-                                      "enabled":  false,
-                                      "priority":  45,
-                                      "intervalMs":  3000,
-                                      "lines":  2,
-                                      "region":  {
-                                                     "title":  "",
-                                                     "x":  0,
-                                                     "y":  0,
-                                                     "w":  0,
-                                                     "h":  0
-                                                 }
-                                  }
+                                      }
                 },
     "ocrtl":  {
                   "delayMs":  5000,
                   "displayMs":  8000,
                   "loops":  2,
-                  "mode":  "auto",
                   "vision":  {
                                  "apiBase":  "https://api.deepseek.com",
                                  "apiKey":  "",

@@ -34,6 +34,8 @@ async function main() {
   // 旧配置残留在 pluginApprovals / pluginEnabled / plugins 的 virtual-mixer 会让启动时反复
   // "自动启用失败: 插件不存在"; 有残留时清掉这三处并原子写回一次(仅首次记一条 INFO), 其它插件原样保留。
   config = configio.migrateRetiredPluginConfig(configPath, config, logger);
+  // 本地 OCR 退役(2026-12-18): 清掉旧 sources.ocrregion / ocrtl.mode / ocrregion 插件记录, 截图翻译只走视觉模型。
+  config = configio.migrateRetiredOcrConfig(configPath, config, logger);
   // 插件安全策略默认档(F-20260903-01): 缺键兜底, 老配置无缝升级; /api/security(一级)可切换收紧档
   config.plugins = config.plugins || {};
   config.plugins.security = Object.assign({ networkPolicy: 'whitelist', processPolicy: 'consent', fsWritePolicy: 'sandbox', fsReadPolicy: 'self', aiPolicy: 'allow' }, config.plugins.security || {});

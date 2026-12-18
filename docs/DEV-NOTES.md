@@ -7,12 +7,12 @@
 
 > **保留策略(2026-11-23 生效)**: 主文件只保留**最近两个发布版本**的开发记录; 更早的编号条目移入 `docs/DEV-NOTES-ARCHIVE.md`(**只归档不删除**)。当前窗口起点 = 条目 **349**(1.4.7 开发周期); 每个版本收口时更新起点, 归档用 `node scripts/checks/dev-notes-archive.js --before <编号> --write`。
 
-## 1. 项目现状(2026-12-17; 源码含未发布混音台, 最新公开仍是 v1.4.8)
+## 1. 项目现状(2026-12-18; 源码含未发布混音台, 最新公开仍是 v1.4.8)
 
 - 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
 - 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
-- 当前开发窗口: 条目 **349–464**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `ca69623` 起(混音台收口见 464; 桌面版启动修复见 465); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
+- 当前开发窗口: 条目 **349–467**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
 - 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
@@ -22,7 +22,7 @@
 ## 2. 架构速览
 
 ```
-数据源 TextSource(硬件/媒体/公告板/字幕/OCR/插件)
+数据源 TextSource(硬件/媒体/公告板/字幕/插件)
    -> Composer 合成器(优先级排序、轮播、变量 {cpu_util} 等、144字符截断、1.2s 限频)
    -> OscSender -> UDP 127.0.0.1:9000 -> /chatbox/input (s, T, F) -> VRChat 聊天框
 旁路: src/web/server.js 提供网页控制台(19190) + HTTP 推送 API + 一键诊断
@@ -38,7 +38,7 @@
 - src/vrcstatus.js — 解析 VRChat output_log 获取真实 OSC 状态(见坑 9)
 - src/diagnose.js + /api/diagnose — 一键诊断(远程排障的核心工具)
 - plugins/livetranslate.js — 转录文件监听(LiveTranslate)
-- plugins/ocrregion.js — 屏幕区域 OCR 兜底(UIA 自动定位窗口 + tesseract.js chi_sim)
+- src/ocrtranslate.js — 截图翻译(多模态视觉模型直接识别并翻译; 本地 OCR 已于 2026-12-18 退役)
 - scripts/ensure-deps.js — 依赖自愈(stamp 比对 + 失败自动 --ignore-scripts 重试 + ELECTRON_SKIP_BINARY_DOWNLOAD)
 - scripts/install-electron.js — 从 npmmirror 下载 Electron 二进制(138MB, 缓存于 .electron-cache)
 - src/autostart.js — 开机自启(Startup 目录 VBS, 失败自动清理)
@@ -76,7 +76,7 @@
 11. **JSON BOM**: PS 5.1 Set-Content -Encoding UTF8 带 BOM, JSON.parse 炸。解法: main.js 读配置前剥 BOM。
 12. **composer 覆盖源错误**: 合成器轮询成功会清 src.lastError, 吞掉源自身错误。解法: _pollError 与 lastError 分离。
 13. **孤儿进程占端口**: 测试残留监听 9000 会与 VRChat 冲突、跨会话杀不掉。教训: 测试必须精确记录并清理 PID; 用户侧重启解决。
-14. **tesseract.js 数据包**: chi_sim 在 @tesseract.js-data/chi_sim/4.0.0_best_int/ 下, langPath 需指向该目录(自适应查找)。
+14. **(已退役 2026-12-18) tesseract.js 数据包**: 原先 chi_sim 在 @tesseract.js-data/chi_sim/4.0.0_best_int/ 下, langPath 需指向该目录; 本地 OCR 已整体移除(见 467), 此坑仅留历史记录。
 16. **插件 settings 断引用**: /api/plugins/config 若整体替换 entry.settings, 已启用插件的 ctx.config 仍指旧对象(配置不生效)。解法: Object.assign 原地合并; 重启恢复靠 main.js 回填。
 17. **插件 call 传参**: server.js 把 args 对象整体传为方法唯一参数, 插件 resolve(input) 收到的是 {input:'BV...'}。解法: 方法入口先解包对象。
 18. **插件模块级 ctx**: 严格模式下工厂里 ctx = c 未声明会 ReferenceError('ctx is not defined')。解法: 模块顶部 let ctx = null; 或闭包捕获。
@@ -1223,13 +1223,32 @@
 - 验证(2026-12-17 22:22–22:28 最终重启): 启动到核心就绪 19s(22:22:17→22:22:36, 依赖已热; 冷启动时曾达 2–4 分钟), 控制台窗口自动变为 `VRCLiveBoard 控制台` 并正常显示; `/api/status` 30s 探针 60/60 次 200, p50 **1ms** / p90 **2ms** / p99 **45ms** / max 45ms; 完整 300s perf 会话(287 samples) p50 **19ms** / p90 **22ms** / p99 **145ms** / max **503ms**, 3 次 >=80ms 尖峰(启动期 18.5s 503ms; 88s/158.6s 约 146ms), `slowOps={}`、无 hardware/ocrregion tick(仅 media 6.4s); `/api/env` 147ms; app.log 无 capture 重试。
 - 门禁: `run-gates.ps1 -AllowDirty`(按用户指示绕过 G4, 未带 `-Smoke`) → **15 PASS / 0 FAIL**; mixer core 沿用上一轮本机 **19 PASS / 0 FAIL / 2 SKIP**(缺 VB-CABLE, 本轮未改混音台代码)。
 - 未做/风险: 从 Z: 冷启动加载依赖仍极慢(网络盘 + 便携 Python/Node 模块; 实测 input engine 104s、osc 91s), 长期实机建议把工作副本或至少 `node_modules`/`.pydist` 放本地盘; `resolvePython` 首调用在启动时仍同步一次(热后约数秒, 冷时 ~21s); `/api/health` 的 portCheck 仍偏重, 存活探针请用 `/api/status`; 本次未做实机混音试听(本机无 VB-CABLE, 设备仍需重选); LOG 有一条既有 `applyLang: Cannot read properties of undefined (reading 'length')`(bdVar 是 button 却按 options 访问, 被 catch, 不阻界面)。OCR 区域源已关, 保持关闭。
+## 467. 本地 OCR 退役: 截图翻译改为纯视觉模型(2026-12-18)
+- 决策(用户原话要点): "本地 OCR 这个识别功能砍掉。原先 DeepSeek 还没有视觉方案; 现在主流 AI 模型都有视觉能力, 本地千问小模型也有; 方块字识别精度比没做专门优化的 OCR 高不少。本来想留着做后备方案, 现在没必要了。"
+  → 对应 ISSUES `M-20260928-01` 的 (a) 只砍本地路线, **保留多模态视觉模型与截图翻译**; 语音字幕(LiveTranslate)不受影响。
+- 范围(本地 tesseract 全部退出):
+  - 删除 `plugins/ocrregion.js`(OCR 区域字幕源; 含 tesseract worker / 截图 / 退避逻辑)。
+  - `src/ocrtranslate.js` 删除 `tesseract.js` worker、`ocrImage`、本地 OCR→LiveTranslate 翻译回退(`translateText`/`buildPrompt`/`LANGS`)与 `mode` 分流; 截图翻译只走 `visionTranslate`。视觉接口未配置时在倒计时前直接返回"视觉模型接口未配置…", 不再回退本地 OCR; 视觉调用失败直接报错, 不再静默切 OCR。保留 `getLtStatus`/LiveTranslate 设置读取仅用于语音字幕的状态检测。
+  - `src/web/server.js`: `ocrtl.mode` 不再返回/接收; `/api/ocrtl-vision` 只落盘视觉/范围/显示参数; 截图区域、截图、视觉、安全、路由均保留。
+  - 前端: 删除"识别方式"下拉(#transMode)与 `ocrregion` 来源名/默认优先级/`srcOcr`/`srcOcrd` 词条; 结果块只显示视觉译文与模型名, 不再显示"OCR 原文"; 删除不再使用的本地 OCR/回退文案键 8 个×3 语言(三语字典 909→901 键)。描述文案改为"视觉模型识别并翻译, 不需要 LiveTranslate/本地 OCR"。
+  - 配置: `config.default.json` 删除 `sources.ocrregion` 与 `ocrtl.mode`; `src/configio.js` 新增 `pruneRetiredOcrConfig` / `migrateRetiredOcrConfig`(清旧 `sources.ocrregion`、`ocrtl.mode` 及 ocrregion 的 pluginApprovals/pluginEnabled/plugins 记录; 保留视觉/截图/安全/LiveTranslate 检测设置; 原子写回一次 INFO), `src/main.js` 启动时调用; 当前本机 `config.json` 启动后自动清理。
+  - 依赖/产物: `package.json` / `package-lock.json` 移除 `tesseract.js`、`@tesseract.js-data/chi_sim`、`@tesseract.js-data/jpn` 及仅属其依赖树的 12 个 lock 条目; 实删 `node_modules` 对应目录与 `.ocr-langs`; `.gitignore` 去掉 OCR 临时/语言包项; `housekeeping` 去掉 OCR 缓存清理; `make-dist.ps1` 不再要求 `ocrregion.js`/tesseract 依赖; `docs/SECURITY-BASELINE.json`、`docs/THIRD-PARTY.md` 同步去依赖。
+  - 文档: `README.md`、`使用说明.txt`、`docs/LIVETRANSLATE.md`、`docs/THIRD-PARTY.md`、`docs/SECURITY-BASELINE.json`、`docs/PROCESS-01`、`docs/AUDIT-20260911-01-OCR链路.md`(加历史说明)、`docs/FEATURES/F-20260925-02-VR虚拟键盘.md`(补 2026-12-18 决策)、`docs/ISSUES.md`、`docs/SESSION-2026-11-23-SUMMARY.md`、本文件。
+- 门禁/测试更新: `scripts/checks/config-contract.js` 增加 OCR 退役清理断言; `plugin-check.js` 把旧"OCR 区域源退避"3 条改为"ocrregion 不存在 / package.json 无 tesseract / 截图翻译代码不再引用 tesseract"3 条; `frontend-boot.js` 改为断言 #transMode 已移除、#transScope 仍落盘、视觉译文展示; `backend-flow.js` 去掉 mode 落盘断言, 改为 mode 被忽略且 OCR 函数不存在、未配视觉模型直接报错。
+- 未动/兼容: `plugins/bilibili-live/lib/policy.js` 的 DEFAULT_PROTECTED 里仍有历史 id `ocrregion`(只保护当前显示中的来源; 源已不存在, 改它会让插件授权哈希失配); `ocrtl` 名称、`/api/ocrtl*`、`ocrState/ocrResult` 作为既有内部/接口兼容名保留; LiveTranslate 语音字幕与视觉截图翻译继续各自保留。
+- 验证(2026-12-18 本机):
+  - 静态门禁: `run-gates.ps1 -AllowDirty`(未带 `-Smoke`) → **15 PASS / 0 FAIL**; 含 GCONF 新增的本地 OCR 退役迁移断言(默认配置无 ocrregion/mode、旧配置清理、幂等)、GPLUG 3 条替换后的退役断言、GBOOT 更新后的前端断言, GDOC/GNOTES 通过。
+  - 隔离冒烟: `smoke.ps1 -Port 19250 -Flow` → **SMOKE RESULT pass=15 fail=0**; `backend-flow` **197 PASS / 0 FAIL / 1 SKIP**(含"识别方式字段已移除 / 旧 mode 忽略 / 本地 OCR 路径已移除 / 未配置视觉模型直接报错"), `plugin-behavior` 67/0, `capture-host` 26/0/1, 端口释放、临时目录清理; 本轮 G4 无失败。
+  - 真实重启: 17:35:19 用 `启动桌面版.bat` 重启, 17:35:29 核心就绪、窗口 `VRCLiveBoard 控制台` 正常显示; app.log 17:35:24 记 `[配置] 已清理退役本地 OCR 配置(ocrregion 源 1 / 识别方式字段 1 / 授权 0 / 启用 0 / 插件设置 0)并写回 config.json; 截图翻译已改为纯视觉模型`; `config.json` 已无 `sources.ocrregion` / `ocrtl.mode`; `/api/config` 的 ocrtl 键 = `delayMs,displayMs,loops,vision,capture,security`; `/api/status` 的 sources = `pages, hardware, media, livetranslate`(无 ocrregion); 启动日志无 ocrregion 插件加载; 首页正常渲染。
+  - 依赖: `package.json` dependencies 5 项; `node_modules` 中 tesseract/tesseract.js-core/@tesseract.js-data 及仅属其依赖树的包已删, `.ocr-langs` 已删; dep-audit 显示"依赖清单与基线一致"(另有既有 `smtc.py` 产物哈希不符, 与本次无关, 未改)。
+  - 未做: 未发真实视觉 API 请求(避免消耗用户额度); 视觉提示词/payload/安全分支沿用既有断言并通过; 用户可点一次"截图并翻译"确认模型与画面正常。
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
 
 | 条目 | 日期 | 标题 |
 | --- | --- | --- |
-| 1 | 2026-12-17 | 项目现状 |
+| 1 | 2026-12-18 | 项目现状 |
 | 2 | — | 架构速览 |
 | 3 | — | 环境事实(实测, 决定技术选型) |
 | 4 | — | 关键决策 |
@@ -1352,5 +1371,6 @@
 | 464 | 2026-12-17 | 收口修复: 0 值增益、非循环 Cue 进度与退役配置 |
 | 465 | 2026-12-17 | 桌面版首次启动失败: Electron 本地缓存残缺 |
 | 466 | 2026-12-17 | 桌面端周期性卡顿排查: 硬件变量刷新 + OCR 截图并发 |
+| 467 | 2026-12-18 | 本地 OCR 退役: 截图翻译改为纯视觉模型 |
 
 <!-- DEV-NOTES-INDEX:END -->
