@@ -1262,7 +1262,7 @@
   - 隔离冒烟: `smoke.ps1 -Port 19250 -Flow` → **SMOKE RESULT pass=15 fail=0**; `backend-flow` **200 PASS / 0 FAIL / 1 SKIP**(新断言: 拒绝云端 `/models`, 缺模型 `/test` 直接报错且不联网/不截屏, 探测不改已存配置), plugin-behavior 67/0, capture-host 26/0/1, 端口/临时目录清理通过。
   - 真实实例: 18:12 重启新版(窗口 `VRCLiveBoard 控制台`, 就绪); `/api/ocrtl-vision/models` → `{"ok":true,"models":["qwen/qwen3-vl-4b"]}`; `/api/ocrtl-vision/test` → 首张 48.6s, 重测 6.6s, 返回 `"HELLO 世界"`; 已通过 `/api/ocrtl-vision` 把当前 `config.json` 切到本地 LM Studio(仍保留原 Key; 不发给回环); `captureWindow` 本地实测输出 1024×576/2.5s; LM Studio 0.4.31.1 加载 `qwen/qwen3-vl-4b`(3.33GB, Q4_K_M Instruct)约 5.4s、显存约 3.5GB; 具体质量数据见上。
   - 未测/边界: 未在真正 VR 窗口中点「截图翻译」整链(避免截到桌面/发聊天框; 实机截图用仓库 `测试用截图` 经 `visionTranslate` 本地跑); 4B 小模型存在误译, 不是云端等价替代; 6GB 显存很紧, 建议先关其它占显存程序; 8B/Thinking 未测且不建议。
-## 469. VRChat OSC 状态误判 + 好友欢迎不触发: 日志 Errors Only; OSC 改 OSCQuery 探测(2026-12-19)
+## 469. VRChat OSC 状态误判 + 好友欢迎不触发: 日志 Errors Only; OSC 改 OSCQuery 探测(2026-12-19, 代码 `5886d3f`)
 - 用户反馈: "现在能发OSC内容,但是程序显示VRC的OSC未开。好友欢迎的插件也不好用。"
 - 现场(2026-12-19 20:47): VRChat(PID 23624)运行、UDP 9000 被 VRChat 持有(`/api/ports/check` udp9000 occupied=true)；但 `/api/status` 的 `vrc.running=true, oscEnabled:null` → 旧前端 `!!null=false` 显示 OSC 未开。当前 `output_log_2026-12-19_20-04-06.txt` 只有 Error 行: `[Behaviour]`=0、`OnPlayerJoined`=0、`OSC`=0；更早的 4 份日志同样全部为 0。注册表 `HKCU\Software\VRChat\VRChat`: `LOGGING_ENABLED_h120798204=0`，`VRC_INPUT_OSC_h1104161515=1`、`UI.Settings.Osc_h1043380067=1`。→ **根因: VRChat Settings → Debug → Logging 是 Errors Only**；旧实现只靠 output_log 的 "OSC enabled: True"/"of type OSC on N" 和 vrclog 的 `[Behaviour] OnPlayerJoined`，这些行全都不存在，于是 OSC 永远未知/未开、好友欢迎永远收不到 player.joined。OSC 本身是正常的: VRChat 在 TCP `127.0.0.1:13609` 跑着 OSCQuery HTTP，`GET /HOST_INFO` 返回 `{"NAME":"VRChat-Client-E53A9D","OSC_IP":"127.0.0.1","OSC_PORT":9000,"OSC_TRANSPORT":"UDP"}`。
 - 修复:
@@ -1275,9 +1275,10 @@
   - `refreshVrcStatus({force:true})` 首次 400ms → `{running:true,oscEnabled:true,oscPort:9000,oscqueryPort:13609,source:'oscquery',logFull:false}`；缓存命中 0ms；force 二次 4ms。
   - 21:00 重启新版 → `/api/status`: `vrcOn=true, oscEnabled=true, oscPort=9000, oscqueryPort=13609, source=oscquery, logFull=false`；`/api/ports/check` / `/api/health` 一致；udp9000=VRChat.exe(PID 23624)。
   - 伪造 Full 日志时序: 初始仅 Error → `loggingLooksErrorsOnly:true`；追加 `Entering Room` + `Joining ...hidden(usr_self)` + joins → hasInfoLines=true，events: Alice(alreadyInWorld:true, snapshot)、Bob(alreadyInWorld:false) —— 说明 Full 日志到位后 vrclog 能正常产 `player.joined`；plugin-behavior 由 67/0 → 77/0。
-  - 已把 `LOGGING_ENABLED_h120798204` 从 0 改 1。VRChat 在约 12 分钟后（**21:04:45**）热应用：日志出现 `[SettingsManager] Logging Enabled set to: Full` 与 `OSC enabled: True`；21:07 `/api/status` 已为 `logFull:true`（`source:'oscquery'` 仍来自 /HOST_INFO）。21:04:58 日志出现 `[Behaviour] OnPlayerJoined ·小邹·`——该玩家不在好友名单，所以没有欢迎日志属正常（插件无报错）；名单内好友进房的实际触发尚待下一次实机事件确认。
+  - 已把 `LOGGING_ENABLED_h120798204` 从 0 改 1。VRChat 在约 12 分钟后（**21:04:45**）热应用：日志出现 `[SettingsManager] Logging Enabled set to: Full` 与 `OSC enabled: True`；21:07 `/api/status` 已为 `logFull:true`（`source:'oscquery'` 仍来自 /HOST_INFO）。21:04:58 日志出现 `[Behaviour] OnPlayerJoined ·小邹·`（不在好友名单，正常不欢迎）。
+  - **好友欢迎实机确认（21:08–21:09）**: 21:08:53 `OnPlayerJoined 初阳大大` → 21:08:54 `[friend-welcome] 欢迎 初阳大大(进房后 24s)`，随后 transient 两轮「欢迎 初阳大大 来到房间!」+「我的电脑怎么突然开始播放将军的小曲了？」并实际进 chatbox；21:09:22 `OnPlayerJoined 伊雪凌纱Mkw` → 21:09:23 `[friend-welcome] 欢迎 伊雪凌纱Mkw(进房后 53s)` + 两轮专属欢迎语进 chatbox。**两个已登记好友进房均成功触发并恢复轮播**。21:09:47 为让 logger 警告代码生效重启了一次；重启前日志已完整证明。
 - 仍存在的独立问题: 好友欢迎只有旧式 panel，本版控制台按 M-20260920-01 不支持 panel → 设置/改名单入口不可用；现有 11 人名单仍在 config.json，不影响触发；恢复面板另立功能卡。OSC 检测已不依赖 panel 或日志级别。
-- 验证: `run-gates.ps1 -AllowDirty` → **15 PASS / 0 FAIL**（GI18N 三语 924 键、GBOOT、GPLUG 通过，GNOTES 126 条到 469）；`smoke.ps1 -Port 19250 -Flow` → **SMOKE pass=15 fail=0**，`backend-flow` 200/0/1、`plugin-behavior` 77/0、`capture-host` 27/0；21:00 实机重启后 `/api/status`、`/api/ports/check`、`/api/health` 的 OSCQuery 结果见上。
+- 验证: `run-gates.ps1 -AllowDirty` → **15 PASS / 0 FAIL**（GI18N 三语 924 键、GBOOT、GPLUG 通过，GNOTES 126 条到 469）；`smoke.ps1 -Port 19250 -Flow` → **SMOKE pass=15 fail=0**，`backend-flow` 200/0/1、`plugin-behavior` 77/0、`capture-host` 27/0；21:00 实机重启后 `/api/status`、`/api/ports/check`、`/api/health` 的 OSCQuery 结果见上；21:08–21:09 两个好友进房实机触发欢迎见上。
 
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
