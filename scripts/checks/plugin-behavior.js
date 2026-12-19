@@ -68,16 +68,19 @@ try {
 
 function loadPlugin(id) {
   const factory = require(path.join(ROOT, 'plugins', id, 'index.js'));
-  return function (cfg) {
+  return function (cfg, opt) {
     const calls = [];
     const handlers = {};
+    const clock = opt && opt.clock;
     const ctx = {
       config: cfg || {},
       logger: { info: function () {}, warn: function () {}, error: function () {} },
       chatbox: {
+        send: function (text, o) { calls.push({ text: text, opt: o, at: clock ? clock.now() : Date.now() }); },
         showSequence: function (lines, opt) { calls.push({ lines: lines, opt: opt }); return Promise.resolve(); },
         show: function (t, o) { calls.push({ text: t, opt: o }); return Promise.resolve(); }
       },
+      clock: clock || undefined,
       events: {
         on: function (ev, fn) { handlers[ev] = fn; },
         off: function (ev) { delete handlers[ev]; },
@@ -91,6 +94,14 @@ function loadPlugin(id) {
     return { ctx: ctx, api: api, calls: calls, handlers: handlers };
   };
 }
+function makeAutoClock() {
+  let t = 0;
+  return {
+    now: function () { return t; },
+    sleep: function (ms) { t += Math.max(0, Number(ms) || 0); return Promise.resolve(); }
+  };
+}
+async function settle() { for (let i = 0; i < 30; i++) await new Promise(function (r) { setImmediate(r); }); }
 
 (async function () {
   console.log('[plugin-behavior] 插件行为断言');
@@ -116,34 +127,105 @@ function loadPlugin(id) {
     } finally { await new Promise(function (resolve) { srv.close(resolve); }); }
   } catch (e) { ok(false, 'VRChat OSCQuery HTTP 探测断言异常: ' + e.message); }
 
-  // ① friend-welcome: 播报失败必须解锁 busy(否则此后所有好友进房被静默丢弃) + 名字精确匹配
+  // ① friend-welcome v1.4(2026-12-19): 单人旧节奏 / 多人连进加速 / 排队 / cutoff / 名字匹配 / 异常不锁死
+  // 用注入的假时钟驱动, 不真等 6 秒。本轮改走 ctx.chatbox.send(与 showSequence 相同的 pushTransient 口径)。
   try {
-    const mk = loadPlugin('friend-welcome');
-    const p = mk({ friends: [
-      { name: 'Alice', lines: ['hi {name}'], enabled: true },
-      { name: 'Bob', lines: ['yo'], enabled: true },
-      { name: 'Carol', lines: 'not-an-array', enabled: true }
-    ] });
-    if (typeof p.api.apply === 'function') p.api.apply();
-    const onJoin = p.handlers['player.joined'];
-    if (typeof onJoin !== 'function') note('friend-welcome 未注册 player.joined(跳过)');
-    else {
-      onJoin('Alice', null); await tick();
-      ok(p.calls.length === 1, '好友进房触发一次播报');
-      onJoin('Bob', null); await tick();
-      ok(p.calls.length === 2, 'busy 已解锁: 第二个好友仍能触发播报');
-      onJoin('Alice Smith', null); await tick();
+    const F = function (name, lines, loops, eachMs) { return { name: name, lines: lines, loops: loops == null ? 2 : loops, eachMs: eachMs || 6000, enabled: true }; };
+    const FACES = [F('Alice', ['A1', 'A2']), F('Bob', ['B1', 'B2']), F('Carol', ['C1', 'C2'])];
+    const mkFw = loadPlugin('friend-welcome');
+
+    // A. 单人: 立即开始, 完全保持自己的 loops/eachMs, 不受连进设置影响
+    {
+      const clock = makeAutoClock();
+      const p = mkFw({ friends: [F('Alice', ['A1', 'A2'])] }, { clock });
+      p.api.apply();
+      p.handlers['player.joined']('Alice', null); await settle();
+      ok(p.calls.map(function (c) { return c.text; }).join('|') === 'A1|A2|A1|A2', '单人进房: 保持原 loops/eachMs(2 遍×2 句)且立即开始');
+      ok(p.calls.map(function (c) { return c.at; }).join(',') === '0,6000,12000,18000', '单人进房: 每片 6s, 不被连进设置影响');
+      ok(p.calls[0].opt && p.calls[0].opt.ttlMs === 8000 && p.calls[0].opt.priority === 90 && p.calls[0].opt.force === true, '播报走 chatbox.send: 优先级 90 / TTL=每片+2s / force');
+      ok(p.api.api.getWelcomeStatus().active === false, '单人播报结束后回到空闲');
+    }
+
+    // B. 短时间三人连进(queue): 全部排队, 后续改用连进节奏(每片 3s/每轮 1 次/好友间 1s)
+    {
+      const clock = makeAutoClock();
+      const p = mkFw({ friends: FACES, burstWindowMs: 8000, burstEachMs: 3000, burstLoops: 1, burstGapMs: 1000, burstMode: 'queue' }, { clock });
+      p.api.apply(); const onJoin = p.handlers['player.joined'];
+      onJoin('Alice', null); onJoin('Bob', null); onJoin('Carol', null); await settle();
+      ok(p.calls.map(function (c) { return c.text; }).join('|') === 'A1|A2|B1|B2|C1|C2', '三人连进: 挨个排队全部播完, 不再 busy 丢弃');
+      ok(p.calls.map(function (c) { return c.at; }).join(',') === '0,6000,10000,13000,17000,20000', '连进模式: 后续每片 3s、每轮 1 次、好友间停 1s');
+      ok(p.calls[0].opt.ttlMs === 8000 && p.calls[1].opt.ttlMs === 5000, '第一句(加速生效前)保持 6s 节奏, 后续按 3s 连进节奏');
+      ok(p.api.api.getWelcomeStatus().active === false, '三人连进播完后恢复空闲');
+    }
+
+    // C. 窗口外(间隔 6s > 窗口 5s): 不加速, 但仍排队按各自旧节奏播完
+    {
+      const clock = makeAutoClock();
+      const p = mkFw({ friends: FACES.slice(0, 2), burstWindowMs: 5000, burstEachMs: 3000, burstLoops: 1, burstGapMs: 1000, burstMode: 'queue' }, { clock });
+      p.api.apply(); const onJoin = p.handlers['player.joined'];
+      onJoin('Alice', null); onJoin('Bob', null); await settle();
+      ok(p.calls.map(function (c) { return c.text; }).join('|') === 'A1|A2|A1|A2|B1|B2|B1|B2', '窗口外第二位: 不加速, 但仍排队播完');
+      ok(p.calls[4].at === 24000 && p.calls.length === 8, '窗口外: 第一位完整播完(24s)后才轮到第二位');
+    }
+
+    // D. 超时截止(cutoff): 从本批第一位进房起 12s 截止, 到点停止后续(第 3 位不播)
+    {
+      const clock = makeAutoClock();
+      const p = mkFw({ friends: FACES, burstWindowMs: 8000, burstEachMs: 3000, burstLoops: 1, burstGapMs: 1000, burstMode: 'cutoff', cutoffMs: 12000 }, { clock });
+      p.api.apply(); const onJoin = p.handlers['player.joined'];
+      onJoin('Alice', null); onJoin('Bob', null); onJoin('Carol', null); await settle();
+      ok(p.calls.map(function (c) { return c.text; }).join('|') === 'A1|A2|B1', 'cutoff: 到 12s 截止, 第 3 位 Carol 不播');
+      ok(p.calls[p.calls.length - 1].at === 10000 && clock.now() === 12000, 'cutoff: 在 12s 截止点停止, 不等完整的一轮');
+      ok(p.api.api.getWelcomeStatus().active === false && p.api.api.getWelcomeStatus().queue.length === 0, 'cutoff 结束不回锁, 清空剩余队列');
+    }
+
+    // E. 精确匹配 / UID 后缀 / 进房快照 / 非数组 lines(原口径回归)
+    {
+      const clock = makeAutoClock();
+      const p = mkFw({ friends: [
+        { name: 'Alice', lines: ['hi {name}'], loops: 1, eachMs: 2000, enabled: true },
+        { name: 'Bob', lines: ['yo'], loops: 1, eachMs: 2000, enabled: true },
+        { name: 'Carol', lines: 'not-an-array', loops: 1, eachMs: 2000, enabled: true }
+      ], burstWindowMs: 0 }, { clock });
+      p.api.apply(); const onJoin = p.handlers['player.joined'];
+      onJoin('Alice', null); await settle();
+      ok(p.calls.length === 1 && p.calls[0].text === 'hi Alice', '好友进房触发一次播报');
+      onJoin('Bob', null); await settle();
+      ok(p.calls.length === 2 && p.calls[1].text === 'yo', '第二位好友也能正常播报');
+      onJoin('Alice Smith', null); await settle();
       ok(p.calls.length === 2, '名字精确匹配: 含子串的陌生人不再被命中');
-      onJoin('Carol', null); await tick();
+      onJoin('Carol', null); await settle();
       ok(p.calls.length === 2, '非数组 lines 不播报(且不抛错)');
-      // 2026-09-12 实测: VRChat 原始行是 "OnPlayerJoined 显示名 (usr_xxx)" —— 以前拿带 UID 的原始串比对,
-      // 好友进房永远匹配不上(用户报"·颜帆·进入房间后没有触发")。这两条把该口径锁死。
-      onJoin('Alice (usr_11111111-2222-3333-4444-555555555555)', null); await tick();
-      ok(p.calls.length === 3, '名字带 UID 后缀(真实日志格式)仍能匹配并播报');
-      onJoin('Alice', { alreadyInWorld: true }); await tick();
+      // VRChat 原始行是 "OnPlayerJoined 显示名 (usr_xxx)" —— 以前拿带 UID 的原始串去比会匹配不上。
+      onJoin('Alice (usr_11111111-2222-3333-4444-555555555555)', null); await settle();
+      ok(p.calls.length === 3 && p.calls[2].text === 'hi Alice', '名字带 UID 后缀(真实日志格式)仍能匹配并播报');
+      onJoin('Alice', { alreadyInWorld: true }); await settle();
       ok(p.calls.length === 3, '进房快照(alreadyInWorld)不播报');
-      onJoin('Bob', null); await tick();
-      ok(p.calls.length === 4, '非数组那次之后 busy 仍已解锁(插件没卡死)');
+    }
+
+    // F. 播放异常不能永久锁死(旧 busy 教训): 异常后 active 必须复位, 下一位仍能播报
+    {
+      const clock = makeAutoClock();
+      const p = mkFw({ friends: [F('Alice', ['A1'], 1, 2000)], burstWindowMs: 0 }, { clock });
+      p.api.apply();
+      let fail = true; const realSend = p.ctx.chatbox.send;
+      p.ctx.chatbox.send = function (text, o) { if (fail) { fail = false; throw new Error('boom'); } realSend(text, o); };
+      p.handlers['player.joined']('Alice', null); await settle();
+      ok(p.api.api.getWelcomeStatus().active === false, '播放异常后不锁死(active 复位)');
+      p.handlers['player.joined']('Alice', null); await settle();
+      ok(p.calls.length === 1 && p.calls[0].text === 'A1', '播放异常后下一次进房仍能播报');
+    }
+
+    // G. 连进设置读写 + 合法范围夹取; saveRows 不应覆盖它们
+    {
+      const p = mkFw({ friends: [], burstMode: 'cutoff', burstWindowMs: 7777 });
+      const d = p.api.api.getBurstConfig();
+      ok(d && d.ok && d.burstMode === 'cutoff' && d.burstWindowMs === 7777 && d.burstEachMs === 3000 && d.burstLoops === 1 && d.burstGapMs === 1000 && d.cutoffMs === 20000, '连进设置读取: 已存值生效, 缺省项用默认值');
+      const r = p.api.api.saveBurstConfig({ burstWindowMs: 1234, burstEachMs: 100, burstLoops: 99, burstGapMs: -5, burstMode: 'cutoff', cutoffMs: 999999 });
+      ok(r.ok && r.burstWindowMs === 1234 && r.burstEachMs === 2000 && r.burstLoops === 10 && r.burstGapMs === 0 && r.burstMode === 'cutoff' && r.cutoffMs === 300000, '连进设置保存: 数值夹到合法范围');
+      ok(p.ctx.config.burstMode === 'cutoff' && p.ctx.config.cutoffMs === 300000, 'saveBurstConfig 写入插件配置');
+      const r2 = p.api.api.saveBurstConfig({ burstMode: 'bogus' });
+      ok(r2.ok && r2.burstMode === 'queue' && r2.burstWindowMs === 1234, '非法模式回退 queue 且保留其它已存字段');
     }
   } catch (e) { ok(false, 'friend-welcome 行为用例异常: ' + e.message); }
 
@@ -164,6 +246,17 @@ function loadPlugin(id) {
       ok(f.name === 'Alice' && f.enabled === false, '导出名单直接导入: ' + c.head + ' 表头被跳过且启用=否保留');
     }
   } catch (e) { ok(false, 'friend-welcome 导入回归异常: ' + e.message); }
+
+  // 好友欢迎 1.4 设置 UI 契约(2026-12-19): 名单表格用 app.js 的自定义渲染器, 不能加 manifest.settings 把它覆盖掉;
+  // 连进窗口/模式/每片秒数/轮播次数/好友间停顿/截止时长 + 保存动作必须在自定义设置里出现.
+  try {
+    const fwManifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'plugins', 'friend-welcome', 'manifest.json'), 'utf8'));
+    ok(fwManifest.version === '1.4.0', '好友欢迎版本升到 1.4.0');
+    ok(!Array.isArray(fwManifest.settings) || fwManifest.settings.length === 0, '好友欢迎继续使用自定义设置渲染器(未加 manifest.settings 覆盖名单表格)');
+    const appSrc = fs.readFileSync(path.join(ROOT, 'src', 'web', 'public', 'app.js'), 'utf8');
+    ok(appSrc.indexOf('__plgset_friend_welcome') >= 0 && appSrc.indexOf('data-fwburstwin') >= 0 && appSrc.indexOf('data-fwburstmode') >= 0 && appSrc.indexOf('data-fwburstsave') >= 0, '好友欢迎设置 UI 含连进窗口/模式/节奏控件');
+    ok(appSrc.indexOf("saveBurstConfig") >= 0 && appSrc.indexOf("getBurstConfig") >= 0, '好友欢迎设置 UI 会读取并保存连进设置');
+  } catch (e) { ok(false, '好友欢迎 1.4 设置 UI 静态断言异常: ' + e.message); }
 
   // ② scheduled-board: "立即测试播报"(前端传 regular)必须成功; 入参不是数组时不得清空用户名单
   try {

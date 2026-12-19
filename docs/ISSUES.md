@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-19 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468/469）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）。
+> **2026-12-19 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–470）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）。
 
 ## 卡片模板
 
@@ -33,14 +33,22 @@
 - 验证: `refreshVrcStatus({force:true})` 实测 400ms → `running:true, oscEnabled:true, oscPort:9000, oscqueryPort:13609, source:'oscquery'`；21:00 重启新版后 `/api/status` `vrcOn=true`、`oscEnabled=true`，`/api/ports/check` udp9000=VRChat.exe(23624)、`/api/health` 一致；`plugin-behavior` 77/0。
 - 关联: DEV-NOTES 469；M-20261219-02（同一日志级别的另一后果）；代码提交 `5886d3f`
 
-### M-20261219-02 好友欢迎不触发（VRChat 日志 Errors Only + 旧式设置面板不可用）
+### M-20261219-02 好友欢迎不触发（VRChat 日志 Errors Only）
 - 状态: FIXED（21:04:45 切 Full；21:08:54 / 21:09:23 两个好友进房已实机触发欢迎）
 - 严重度: S2（官方随包插件完全失效；名单已配置）
 - 来源: 用户 2026-12-19「好友欢迎的插件也不好用」
-- 根因: 插件与 `player.joined` 接线均正常(`plugin-behavior` 覆盖)；但 `vrclog` 依赖 `[Behaviour] Entering Room / OnPlayerJoined`，当前日志为 Errors Only，一行都没有 → 永远不触发。`[Behaviour]`=0、`OnPlayerJoined`=0 为现场证据。另：该插件的名单编辑走旧式 `panel`，本版控制台按 M-20260920-01 不支持 panel，设置入口本来就不显示。
-- 改动: `vrclog.js` 加日志级别诊断 `lineLooksInfo()` / `getDiagnostics()`；前端状态栏 `#vrcLogWarn` + 健康胶囊「检查日志级别」+ 好友欢迎插件卡说明（Errors Only 高亮）；`main.js` 首次检测到 Errors Only 时日志警告一次，提示 `VRChat → Settings → Debug → Logging = Full`。不建议用 OSCQuery 代替加入事件（OSCQuery 无玩家列表，只有本地 avatar 参数；好友欢迎必须依赖 Full 日志或另一套社交 API，后者未引入）。现有名单 11 人仍在 `config.json`，不影响触发；改名单需另恢复旧式面板（M-20260920-01，未在本轮做）。
+- 根因: 插件与 `player.joined` 接线均正常(`plugin-behavior` 覆盖)；但 `vrclog` 依赖 `[Behaviour] Entering Room / OnPlayerJoined`，当前日志为 Errors Only，一行都没有 → 永远不触发。`[Behaviour]`=0、`OnPlayerJoined`=0 为现场证据。**更正**：名单编辑实际走 `app.js` 自定义设置表格 `__plgset_friend_welcome`（插件卡「设置」），可用；旧式 `panel` 不支持不影响名单编辑。
+- 改动: `vrclog.js` 加日志级别诊断 `lineLooksInfo()` / `getDiagnostics()`；前端状态栏 `#vrcLogWarn` + 健康胶囊「检查日志级别」+ 好友欢迎插件卡说明（Errors Only 高亮）；`main.js` 首次检测到 Errors Only 时日志警告一次，提示 `VRChat → Settings → Debug → Logging = Full`。不建议用 OSCQuery 代替加入事件（OSCQuery 无玩家列表，只有本地 avatar 参数；好友欢迎必须依赖 Full 日志或另一套社交 API，后者未引入）。现有名单 11 人在 `config.json`，插件卡「设置」自定义表格可编辑（旧式 panel 不用）。
 - 验证: 本机模拟 Full 日志时序：初始仅 Error → `loggingLooksErrorsOnly:true`；追加 `Entering Room`/`Joining ...hidden(usr_self)`/joins 后 → hasInfoLines=true，Alice 标为进房快照不触发、Bob 触发 `player.joined`；`plugin-behavior` 由 67/0→77/0。已把 VRChat 注册表 `LOGGING_ENABLED_h120798204` 由 0 改 1，VRChat 于 **21:04:45** 热应用：日志出现 `Logging Enabled set to: Full` 与 `OSC enabled: True`，21:07 `/api/status` `logFull:true`。**实机欢迎**：21:08:53 `OnPlayerJoined 初阳大大` → 21:08:54 `[friend-welcome] 欢迎 初阳大大(进房后 24s)` + 两轮欢迎/专属句进 chatbox；21:09:22 `OnPlayerJoined 伊雪凌纱Mkw` → 21:09:23 `[friend-welcome] 欢迎 伊雪凌纱Mkw(进房后 53s)` + 两轮专属欢迎语进 chatbox；随后轮播恢复。
 - 关联: DEV-NOTES 469；M-20260920-01（旧式面板 WONTFIX）；代码提交 `5886d3f`
+
+### M-20261219-03 好友欢迎升级 v1.4.0：多人连进加速 + 挨个排队 / 超时截止
+- 状态: FIXED（本机回归 + 重启/重新授权/API 读写已验证；真实多人进房待下次开游戏观察）
+- 严重度: S3（功能增强；旧版多人同时进房会丢欢迎）
+- 来源: 用户 2026-12-19 晚：“如果短时间多个好友同时进入就改变轮训展示的频率和间隔时间，可以选择挨个排队展示还是超过多久后终止展示内容。”
+- 改动: `plugins/friend-welcome` v1.4.0：匹配好友全部入 FIFO 队列（不再 busy 丢弃）；相邻进房间隔 ≤ `burstWindowMs` 进入连进模式（`burstEachMs`/`burstLoops`/`burstGapMs` 实时加速，第一句后也能切换）；`burstMode` 可选 `queue`（全部排队）或 `cutoff`（同批≥2 人从本批第一位进房起 `cutoffMs` 截止，到点不发新句并清空剩余队列）；单人保持旧节奏；`getBurstConfig`/`saveBurstConfig`/`getWelcomeStatus` API。`app.js` 自定义设置表格加「多人连进设置」；`lang.js` 三语 924→937；`plugin-behavior` 用假时钟+send 记录扩到 99/0。**更正**：名单/设置 UI 实际是 `__plgset_friend_welcome` 自定义表格，可用（旧式 panel 不用）；此前 469 的“名单编辑不可用”说法已修正。
+- 验证: 单人 4 句 0/6/12/18s；三人连进 queue 6 句 @0/6/10/13/17/20s（3s/片、1 轮、1s 间隔）；窗口外不加速仍排队；cutoff 12s 只发 `A1|A2|B1` 且 12s 停、Carol 不播；异常不锁死；设置夹取/非法模式回退；`i18n-check` 937 键；`frontend-boot`/`html-inline-check`/`plugin-check` 通过。23:15 重启：1.4.0 授权失效(预期) → `/api/plugins/approve` + `/enable` 成功 → approved/enabled=true，error=null；`getBurstConfig`=默认、`saveBurstConfig` 写入 config；`getRows` 仍 11 人；`getWelcomeStatus` 空闲。**真实浏览器 UI**：Edge headless 打开插件设置，读回默认 8/queue/3/1/1/20、11 行名单；改 7/cutoff/4/2/0/15 保存 → "连进设置已保存" & API 返回 7000/4000/2/0/cutoff/15000；再恢复默认成功。`smoke` 15/0（plugin-behavior 99/0、backend-flow 200/0/1、capture-host 26/0/1，VRChat 未运行窗口用例 SKIP）。VRChat 23:03 已退出，真实多人进房待下次运行验证。
+- 关联: DEV-NOTES 470；`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`
 
 ## 2026-12-18 收口（已修复）
 

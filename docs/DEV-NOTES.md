@@ -11,8 +11,8 @@
 
 - 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
 - 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
-- 当前开发窗口: 条目 **349–469**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
+- 当前开发窗口: 条目 **349–470**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**; **好友欢迎 1.4.0 多人连进见 470**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
 - 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
@@ -1277,8 +1277,31 @@
   - 伪造 Full 日志时序: 初始仅 Error → `loggingLooksErrorsOnly:true`；追加 `Entering Room` + `Joining ...hidden(usr_self)` + joins → hasInfoLines=true，events: Alice(alreadyInWorld:true, snapshot)、Bob(alreadyInWorld:false) —— 说明 Full 日志到位后 vrclog 能正常产 `player.joined`；plugin-behavior 由 67/0 → 77/0。
   - 已把 `LOGGING_ENABLED_h120798204` 从 0 改 1。VRChat 在约 12 分钟后（**21:04:45**）热应用：日志出现 `[SettingsManager] Logging Enabled set to: Full` 与 `OSC enabled: True`；21:07 `/api/status` 已为 `logFull:true`（`source:'oscquery'` 仍来自 /HOST_INFO）。21:04:58 日志出现 `[Behaviour] OnPlayerJoined ·小邹·`（不在好友名单，正常不欢迎）。
   - **好友欢迎实机确认（21:08–21:09）**: 21:08:53 `OnPlayerJoined 初阳大大` → 21:08:54 `[friend-welcome] 欢迎 初阳大大(进房后 24s)`，随后 transient 两轮「欢迎 初阳大大 来到房间!」+「我的电脑怎么突然开始播放将军的小曲了？」并实际进 chatbox；21:09:22 `OnPlayerJoined 伊雪凌纱Mkw` → 21:09:23 `[friend-welcome] 欢迎 伊雪凌纱Mkw(进房后 53s)` + 两轮专属欢迎语进 chatbox。**两个已登记好友进房均成功触发并恢复轮播**。21:09:47 为让 logger 警告代码生效重启了一次；重启前日志已完整证明。
-- 仍存在的独立问题: 好友欢迎只有旧式 panel，本版控制台按 M-20260920-01 不支持 panel → 设置/改名单入口不可用；现有 11 人名单仍在 config.json，不影响触发；恢复面板另立功能卡。OSC 检测已不依赖 panel 或日志级别。
+- 更正（2026-12-19 晚复核）: 之前误以为好友欢迎设置入口不可用。实际 `app.js` 有自定义 `__plgset_friend_welcome` 名单表格（插件卡「设置」可打开），旧式 `panel` 虽按 M-20260920-01 不支持，但**不影响名单编辑**；本轮 470 已在该 UI 上增加连进设置。此前最终答复中的"名单编辑面板不可用"说法有误，以此更正为准。
 - 验证: `run-gates.ps1 -AllowDirty` → **15 PASS / 0 FAIL**（GI18N 三语 924 键、GBOOT、GPLUG 通过，GNOTES 126 条到 469）；`smoke.ps1 -Port 19250 -Flow` → **SMOKE pass=15 fail=0**，`backend-flow` 200/0/1、`plugin-behavior` 77/0、`capture-host` 27/0；21:00 实机重启后 `/api/status`、`/api/ports/check`、`/api/health` 的 OSCQuery 结果见上；21:08–21:09 两个好友进房实机触发欢迎见上。
+
+## 470. 好友欢迎 v1.4.0: 多人连进自动加速 + 挨个排队 / 超时截止(2026-12-19)
+- 用户需求: "如果短时间多个好友同时进入就改变轮训展示的频率和间隔时间，可以选择挨个排队展示还是超过多久后终止展示内容。"
+- 背景/旧行为: v1.3.4 用模块级 `busy`，第一位好友播报期间其他好友进房直接 `return` 丢弃；总时长=每好友 `lines × loops × eachMs`，多人同时进房时后面的完全没欢迎。
+- 设计（详见 `docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`）:
+  - 匹配好友一律按到达顺序入 FIFO 队列(不再丢弃)；`burstMode='queue'` 全部播完；`'cutoff'` 同批≥2 人时从**本批第一位进房**起算 `cutoffMs`，到点停止发新句并清空剩余队列(最后已显示的一句按 TTL 自然结束)。
+  - 连进判定: 与上一位匹配好友进房间隔 ≤ `burstWindowMs` → 本批 `burst=true`；之后句子每片 `burstEachMs`、轮播 `burstLoops` 次、好友间 `burstGapMs`。第一句在第二位到达前已按正常秒数发出时，下一句起立即自适应切换；当前轮结束后按 burstLoops 停。单人保持自己的 `loops/eachMs`、立即开始、无停顿。
+  - 播放实现从 `ctx.chatbox.showSequence` 改为自己的队列循环 + `ctx.chatbox.send`（同口径 priority 90 / force / ttl=each+2000）；可注入 `ctx.clock` 供门禁用假时钟驱动；`dispose()` 用 epoch 让在途循环安静退出；异常 catch 清队复位，避免旧 busy 卡死。
+  - 设置(存 `config.plugins['friend-welcome']`，插件卡「设置」自定义表格顶部「多人连进设置」): `burstWindowMs` 8000(0–60000)、`burstEachMs` 3000(2000–60000)、`burstLoops` 1(1–10)、`burstGapMs` 1000(0–30000)、`burstMode` queue/cutoff、`cutoffMs` 20000(3000–300000)；UI 以秒显示，保存走新 API `saveBurstConfig`(读取 `getBurstConfig`)，立即生效；`saveRows` 不覆盖。
+  - **更正上一轮误判**: 好友欢迎的名单/设置实际走 `app.js` 的 `__plgset_friend_welcome` 自定义表格（`api.getRows/saveRows`），可用；旧式 `panel` 不支持不影响。此前 469/最终答复里“名单编辑不可用”有误，本轮一并修正，并去掉 friend-welcome 的 `plgPanelGone` 旧说明。
+- 改动:
+  - `plugins/friend-welcome/index.js` v1.4.0 重写调度；`manifest.json` v1.4.0 + changelog；保留名单导入/导出/匹配口径。
+  - `app.js`: 自定义设置表格加连进设置控件与保存；`loadPlugins` 不覆盖该渲染器(仍无 `manifest.settings`，并在测试锁死防止以后误加)；`lang.js` +13 键(924→937，三语)。
+  - `scripts/checks/plugin-behavior.js`: 假时钟 + chatbox.send 记录；friend-welcome 行为断言扩到单人/三人连进/窗口外排队/cutoff/精确匹配/UID/快照/非数组/异常复位/config 夹取/静态 UI 契约，共 **99 PASS / 0 FAIL**(原 77/0)。
+- 验证:
+  - 单人: 4 句时刻 0/6000/12000/18000，ttl 8000，结束空闲；
+  - 三人连进(queue): `A1|A2|B1|B2|C1|C2` @ 0/6000/10000/13000/17000/20000（后续 3s/片、1 轮、1s 停，TTL 5000）；窗口外间隔 6s>5s 时 8 句旧节奏全部播完，第二位 24s 开始；
+  - cutoff 12s: 只发 `A1|A2|B1`（最后一句 10s），12s 截止，Carol 不播、队列清空；
+  - 异常后下一位仍可播报；设置夹取/非法模式回退通过；`i18n-check` 937、`frontend-boot`、`html-inline-check`、`plugin-check` 通过。
+  - 实机(23:15 重启新版): 目录哈希变化后 `approved=false, enabled=false`(自动启用失败: 未获得用户授权) → 调 `/api/plugins/approve` + `/api/plugins/enable` 成功；`/api/plugins` 返回 `version=1.4.0, approved=true, enabled=true, error=null`，apiMethods 新增 `getBurstConfig/saveBurstConfig/getWelcomeStatus`；`getBurstConfig` 默认 `{8000,3000,1,1000,'queue',20000}`，`saveBurstConfig` 写回 config.json；`getRows` 仍返回原 11 人名单；`getWelcomeStatus` 为空闲。VRChat 在 23:03 已退出，故本轮没有真实多人进房事件可观察；v1.3.4 在 21:00–22:43 的 app.log 多次记录正常欢迎，v1.4.0 的多人逻辑由假时钟回归覆盖，待下次开游戏/好友连进实机观察。
+  - 真实 UI 验证(Edge headless CDP 打开 http://127.0.0.1:19190 → 插件 → 好友欢迎「设置」): 自定义表格正常渲染 11 行名单 + 「多人连进设置」；初始读回 8/queue/3/1/1/20；改为 7/cutoff/4/2/0/15 点「保存连进设置」→ 显示"连进设置已保存"，`getBurstConfig` 返回 `{7000,4000,2,0,'cutoff',15000}`；再用 UI 恢复默认 → 返回 `{8000,3000,1,1000,'queue',20000}`。`smoke.ps1 -Port 19250 -Flow` → SMOKE 15/0，`backend-flow` 200/0/1、`plugin-behavior` 99/0、`capture-host` 26/0/1（VRChat 未运行，窗口用例 SKIP）。
+- 提醒: 插件目录哈希变化 → 发布后需重新授权一次(本机已由维护者重新授权)；若改插件文件，授权再次失效，需再次 `/api/plugins/approve`。
+- 关联: `docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`、ISSUES M-20261219-03、DEV-NOTES 469。
 
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
@@ -1412,5 +1435,6 @@
 | 467 | 2026-12-18 | 本地 OCR 退役: 截图翻译改为纯视觉模型 |
 | 468 | 2026-12-18 | 本地视觉模型指引: LM Studio + Qwen3-VL-4B |
 | 469 | 2026-12-19 | VRChat OSC 状态误判 + 好友欢迎不触发: 日志 Errors Only; OSC 改 OSCQuery 探测 |
+| 470 | 2026-12-19 | 好友欢迎 v1.4.0: 多人连进自动加速 + 挨个排队 / 超时截止 |
 
 <!-- DEV-NOTES-INDEX:END -->

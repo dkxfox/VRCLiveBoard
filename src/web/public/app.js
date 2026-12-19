@@ -315,7 +315,7 @@ function plgCard(p){var en=!!(p.enabled||p.run),ap=!!p.approved;var d=document.c
   // 第三方面板按钮**已摘除**(2026-09-25, ISSUES M-20260920-01): 容器在, 但 `GET /api/plugins/panel` 只回 JSON
   // (缺 HTML 渲染壳与 api 桥), 点开只会在 iframe 里看到一段 JSON —— 与其让用户以为坏了, 不如摘掉按钮 + 给一行说明。
   // 插件设置一律走 manifest.settings(见 PLUGIN-DEV.md); 想恢复面板能力要另立功能卡。
-  if (pbody && (p.hasPanel || p.panel) && p.enabled && !(Array.isArray(p.settingsUi) && p.settingsUi.length)) {
+  if (pbody && (p.hasPanel || p.panel) && p.enabled && !(Array.isArray(p.settingsUi) && p.settingsUi.length) && p.id !== 'friend-welcome') {
     var pnote = document.createElement('span'); pnote.className = 'sub'; pnote.textContent = tr('plgPanelGone');
     pbody.appendChild(pnote);
   }
@@ -590,12 +590,30 @@ function xlsxReady(id,cb){if(window.XLSX)return cb();var s=document.createElemen
 function exportAoa(id,sheet,aoa,fn){xlsxReady(id,function(){if(!window.XLSX)return;var wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(aoa),sheet);XLSX.writeFile(wb,fn);});}
 // 好友欢迎
 window.__plgset_friend_welcome=function(p,body){
-  body.innerHTML='<div class="sub" style="margin:0 0 6px">'+tr('fwTitle')+'</div><table><thead><tr><th>'+tr('fwThName')+'</th><th>'+tr('fwThLines')+'</th><th>'+tr('fwThLoops')+'</th><th>'+tr('fwThSec')+'</th><th>'+tr('fwThEnable')+'</th><th></th></tr></thead><tbody class="fwTb"></tbody></table><div class="row" style="margin-top:8px"><button class="small gray" data-fwadd>'+tr('btnAdd')+'</button><button class="small" data-fwsave>'+tr('btnSave')+'</button><button class="small gray" data-fwexp>'+tr('fwExp')+'</button><button class="small gray" data-fwimp>'+tr('fwImp')+'</button><input type="file" accept=".xlsx" class="fwFile" style="display:none"><span class="sub" data-fwmsg></span></div>';
-  var rows=[],msg=body.querySelector('[data-fwmsg]');
+  body.innerHTML='<div class="sub" style="margin:0 0 6px">'+tr('fwTitle')+'</div>'
+    +'<div class="sub" style="margin:8px 0 2px;font-weight:600">'+tr('fwBurstTitle')+'</div>'
+    +'<div class="sub" style="margin:0 0 6px;line-height:1.7">'+tr('fwBurstHint')+'</div>'
+    +'<div class="row" style="flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 6px">'
+    +'<label class="sub">'+tr('fwBurstWindow')+' <input type="number" data-fwburstwin min="0" max="60" step="1" value="8" style="width:64px"></label>'
+    +'<label class="sub">'+tr('fwBurstMode')+' <select data-fwburstmode><option value="queue">'+tr('fwBurstModeQueue')+'</option><option value="cutoff">'+tr('fwBurstModeCutoff')+'</option></select></label>'
+    +'<label class="sub">'+tr('fwBurstEach')+' <input type="number" data-fwbursteach min="2" max="60" step="1" value="3" style="width:64px"></label>'
+    +'<label class="sub">'+tr('fwBurstLoops')+' <input type="number" data-fwburstloops min="1" max="10" step="1" value="1" style="width:56px"></label>'
+    +'<label class="sub">'+tr('fwBurstGap')+' <input type="number" data-fwburstgap min="0" max="30" step="1" value="1" style="width:56px"></label>'
+    +'<label class="sub">'+tr('fwBurstCutoff')+' <input type="number" data-fwcutoff min="3" max="300" step="1" value="20" style="width:64px"></label>'
+    +'</div>'
+    +'<div class="row" style="gap:8px;align-items:center;margin:0 0 10px"><button class="small" data-fwburstsave>'+tr('fwBurstSave')+'</button><span class="sub" data-fwburstmsg></span></div>'
+    +'<div class="sub" style="margin:8px 0 2px;font-weight:600">'+tr('fwListTitle')+'</div>'
+    +'<table><thead><tr><th>'+tr('fwThName')+'</th><th>'+tr('fwThLines')+'</th><th>'+tr('fwThLoops')+'</th><th>'+tr('fwThSec')+'</th><th>'+tr('fwThEnable')+'</th><th></th></tr></thead><tbody class="fwTb"></tbody></table>'
+    +'<div class="row" style="margin-top:8px"><button class="small gray" data-fwadd>'+tr('btnAdd')+'</button><button class="small" data-fwsave>'+tr('btnSave')+'</button><button class="small gray" data-fwexp>'+tr('fwExp')+'</button><button class="small gray" data-fwimp>'+tr('fwImp')+'</button><input type="file" accept=".xlsx" class="fwFile" style="display:none"><span class="sub" data-fwmsg></span></div>';
+  var rows=[],msg=body.querySelector('[data-fwmsg]'),bmsg=body.querySelector('[data-fwburstmsg]');
+  var bwin=body.querySelector('[data-fwburstwin]'),bmode=body.querySelector('[data-fwburstmode]'),beach=body.querySelector('[data-fwbursteach]'),bloops=body.querySelector('[data-fwburstloops]'),bgap=body.querySelector('[data-fwburstgap]'),bcut=body.querySelector('[data-fwcutoff]');
+  function fillBurst(j){if(!j||!j.ok)return;bwin.value=Math.round((Number(j.burstWindowMs)||0)/1000);bmode.value=j.burstMode==='cutoff'?'cutoff':'queue';beach.value=Math.round((Number(j.burstEachMs)||3000)/1000);bloops.value=Number(j.burstLoops)||1;bgap.value=Math.round((Number(j.burstGapMs)||0)/1000);bcut.value=Math.round((Number(j.cutoffMs)||20000)/1000);}
+  body.querySelector('[data-fwburstsave]').onclick=function(){if(bmsg){bmsg.style.color='';bmsg.textContent=tr('plgSaving');}plugCall('friend-welcome','saveBurstConfig',{burstWindowMs:Math.round(Number(bwin.value)*1000)||0,burstEachMs:Math.round(Number(beach.value)*1000),burstLoops:Number(bloops.value),burstGapMs:Math.round(Number(bgap.value)*1000)||0,burstMode:String(bmode.value||'queue'),cutoffMs:Math.round(Number(bcut.value)*1000)}).then(function(j){if(j&&j.ok){fillBurst(j);if(bmsg){bmsg.style.color='';bmsg.textContent=tr('fwBurstSaved');}}else if(bmsg){bmsg.style.color='var(--warn)';bmsg.textContent=tr('failed')+': '+((j&&j.error)||'');}}).catch(function(e){if(bmsg){bmsg.style.color='var(--warn)';bmsg.textContent=tr('failed')+': '+e.message;}});};
   function render(){tblRows(body,'.fwTb',[{type:'text',k:'name'},{type:'text',k:'lines'},{type:'num',k:'loops',def:2},{type:'num',k:'eachSec',def:6},{type:'chk',k:'enabled'},{type:'del'}],rows,{});}
   body.querySelector('[data-fwadd]').onclick=function(){rows.push({name:'',lines:tr('fwWelcomeDefault'),loops:2,eachSec:6,enabled:true});render();};
   body.querySelector('[data-fwsave]').onclick=function(){var rows2=rows.map(function(x){return [x.name||'',x.lines||'',Number(x.loops)||2,Number(x.eachSec)||6,x.enabled!==false];});plugCall('friend-welcome','saveRows',{rows:rows2}).then(function(j){msg.textContent=j&&j.ok?(tr('fwSaved').replace('{n}',(j.count||rows2.length))):(tr('failed')+': '+(j&&j.error||''));});};body.querySelector('[data-fwexp]').onclick=function(){exportAoa('friend-welcome',tr('fwTitle'),[[tr('fwThName'),tr('fwThLines'),tr('fwThLoops'),tr('fwThSec'),tr('fwThEnable')]].concat(rows.map(function(x){return [x.name||'',x.lines||'',x.loops||2,x.eachSec||6,x.enabled!==false?'':'否'];})),'好友欢迎名单.xlsx');};body.querySelector('[data-fwimp]').onclick=function(){body.querySelector('.fwFile').click();};body.querySelector('.fwFile').onchange=function(ev){var f=ev.target.files&&ev.target.files[0];if(!f)return;xlsxReady('friend-welcome',function(){var rd=new FileReader();rd.onload=function(e){try{var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});var sh=wb.Sheets[wb.SheetNames[0]];var aoa=XLSX.utils.sheet_to_json(sh,{header:1});plugCall('friend-welcome','importRows',{rows:aoa}).then(function(j){msg.textContent=j&&j.ok?(tr('fwImported').replace('{n}',(j.count||0))):(tr('fwImportFail')+': '+(j&&j.error||''));plugCall('friend-welcome','getRows',{}).then(function(j2){rows=Array.isArray(j2)?j2:[];render();});});}catch(err){msg.textContent=tr('fwImportFail')+': '+err.message;}};rd.readAsArrayBuffer(f);});};
   plugCall('friend-welcome','getRows',{}).then(function(j){rows=Array.isArray(j)?j:((j&&j.rows)||[]);render();});
+  plugCall('friend-welcome','getBurstConfig',{}).then(fillBurst).catch(function(){});
 };
 // 定时公告
 window.__plgset_scheduled_board=function(p,body){
