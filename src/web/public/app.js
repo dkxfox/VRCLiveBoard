@@ -71,15 +71,18 @@ if($('addPage'))$('addPage').onclick=function(){pages.push({text:tr('newPageText
 if($('bdAdd'))$('bdAdd').onclick=function(){pages.push({text:tr('newPageText')});curIdx=pages.length-1;renderBoard();};
 if($('bdSave'))$('bdSave').onclick=async function(){pages[curIdx].text=$('bdText').value;try{var r=await fetch('/api/config',{method:'POST',body:JSON.stringify({pages:pages})});var j=await r.json();if(!j.ok)note(tr('saveFail'),'warn');else note(tr('savedOk')+(j.pageCount!=null?j.pageCount:pages.length)+tr('savedOk2'),'ok');}catch(e){note(tr('saveFail'),'warn');}renderBoard();};
 // ===== 公告板补接线(M-20260907-01 批 A) =====
-function applyBdPrevWidth(){var w=$('bdWidth'),p=$('bdPrev');if(!w||!p)return;var n=Math.max(8,Math.min(144,Math.round(Number(w.value)||28)));w.value=n;p.style.width=n+'ch';p.style.maxWidth='100%';}
+function applyBdPrevWidth(clampField){var w=$('bdWidth'),p=$('bdPrev');if(!w||!p)return;var n=Math.max(8,Math.min(144,Math.round(Number(w.value)||28)));if(clampField!==false)w.value=n;p.style.width='auto';p.style.maxWidth=n+'ch';}
+// 公告板预览随编辑同步(2026-12-19): 只改内存与预览, 不自动保存; 144 字上限下同步开销可忽略, 无需等保存/切页。
+function bdSyncPreviewFromInput(){if(!pages.length)return;var ta=$('bdText');if(!ta)return;var val=ta.value;pages[curIdx].text=val;var prev=$('bdPrev');if(prev)prev.textContent=val||tr('emptyPage');applyBdPrevWidth();var pt=$('pageText');if(pt)pt.textContent=val||'-';var list=$('bdList');if(list&&list.children[curIdx]){var sn=list.children[curIdx].querySelector('.snip');if(sn){var first=fl(val);sn.textContent=first||tr('emptyPage');sn.title=first;}}}
 if($('boardEdit'))$('boardEdit').onclick=function(){var em=$('editMode');if(!em)return;var show=em.hidden;em.hidden=!show;this.classList.toggle('on',show);
   // 编辑态给 #tab-dash 挂 .editing(M-20260911-49): 正文限高, 卡片高度不再随文本长度变化
   var td=$('tab-dash');if(td)td.classList.toggle('editing',show);
   if(show)renderBoard();};
-if($('bdVarBtn'))$('bdVarBtn').onclick=function(){var s=$('bdVar'),tx=$('bdText');if(!s||!tx)return;var v=s.value;var st=(tx.selectionStart==null)?tx.value.length:tx.selectionStart,en=(tx.selectionEnd==null)?st:tx.selectionEnd;tx.value=tx.value.slice(0,st)+v+tx.value.slice(en);tx.selectionStart=tx.selectionEnd=st+v.length;tx.focus();};
+if($('bdVarBtn'))$('bdVarBtn').onclick=function(){var s=$('bdVar'),tx=$('bdText');if(!s||!tx)return;var v=s.value;var st=(tx.selectionStart==null)?tx.value.length:tx.selectionStart,en=(tx.selectionEnd==null)?st:tx.selectionEnd;tx.value=tx.value.slice(0,st)+v+tx.value.slice(en);tx.selectionStart=tx.selectionEnd=st+v.length;tx.focus();bdSyncPreviewFromInput();};
 if($('bdDup'))$('bdDup').onclick=function(){if(!pages.length)return;pages.splice(curIdx+1,0,{text:String((pages[curIdx]||{}).text||'')});curIdx++;renderBoard();};
 if($('bdDel'))$('bdDel').onclick=function(){if(!pages.length)return;if(!confirm(tr('delPageConfirm')))return;pages.splice(curIdx,1);if(curIdx>=pages.length)curIdx=Math.max(0,pages.length-1);renderBoard();};
-if($('bdWidth'))$('bdWidth').onchange=applyBdPrevWidth;
+if($('bdWidth')){$('bdWidth').onchange=function(){applyBdPrevWidth();};$('bdWidth').addEventListener('input',function(){applyBdPrevWidth(false);});}
+if($('bdText'))$('bdText').addEventListener('input',bdSyncPreviewFromInput);
 if($('bdRot')){(async function(){try{var c=await (await fetch('/api/config')).json();var el=$('bdRot');if(el)el.value=Math.max(3,Math.round((Number(c.rotationMs)||8000)/1000));}catch(e){apiFail('#bdRot',e);}})();$('bdRot').onchange=async function(){var s=Math.max(3,Math.round(Number(this.value)||8));this.value=s;try{await fetch('/api/config',{method:'POST',body:JSON.stringify({rotationMs:s*1000})});}catch(e){apiFail('#bdRot',e);}};}
 // ===== 批 A 补接线: 数据源 / 翻译 / 高级 / 日志(M-20260907-01) =====
 var SRC_DEFAULT_PRIO={pages:5,hardware:10,media:30,livetranslate:40};

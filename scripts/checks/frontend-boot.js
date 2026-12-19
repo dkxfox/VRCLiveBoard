@@ -486,6 +486,46 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     if (String((dV.getElementById('oscText') || {}).textContent || '') !== '已开启') problems.push('OSCQuery 判定 OSC 已开时, OSC 状态没有显示已开启');
     if (String((dV.getElementById('hpText') || {}).textContent || '').indexOf('日志级别') < 0) problems.push('日志级别为 Errors Only 时健康胶囊没有提示检查日志级别');
   } catch (e) { problems.push('VRChat 日志级别提醒断言异常: ' + e.message); }
+  // 公告板预览随编辑同步(2026-12-19): textarea input 立即刷新预览/列表摘要/摘要页; 不自动保存; 宽度输入同步 maxWidth.
+  try {
+    const { uiJsOrder: orderBd } = require('./_ui-files.js');
+    const sBd = makeSandbox();
+    const defBd = sBd.fetch;
+    const callsBd = [];
+    sBd.fetch = async function (u, o) { callsBd.push({ url: String(u), opt: o || {} }); return defBd(u, o); };
+    runUi(sBd, orderBd(ROOT));
+    await new Promise(function (r) { setTimeout(r, 25); });
+    const dBd = sBd.document;
+    const taBd = dBd.getElementById('bdText'), prevBd = dBd.getElementById('bdPrev'), wrapBd = dBd.getElementById('bdWidth');
+    if (!taBd || !prevBd) problems.push('公告板缺少 #bdText/#bdPrev(预览同步)');
+    else {
+      if (!taBd._ev || typeof taBd._ev.input !== 'function') problems.push('#bdText 未接线 input(编辑不会同步预览)');
+      else {
+        taBd.value = '第一行\n第二行ABC'; taBd._ev.input();
+        if (String(prevBd.textContent) !== '第一行\n第二行ABC') problems.push('编辑公告板文本后 #bdPrev 没有同步更新');
+        if (String(prevBd.style.width) !== 'auto' || String(prevBd.style.maxWidth) !== '28ch') problems.push('公告板预览宽度未按自动宽度/每行上限生效');
+        const listBd = dBd.getElementById('bdList');
+        const snBd = listBd && listBd.children[0] && listBd.children[0].querySelector('.snip');
+        if (!snBd || String(snBd.textContent) !== '第一行') problems.push('编辑公告板文本后左侧列表摘要没有同步更新');
+        if (String((dBd.getElementById('pageText') || {}).textContent || '').indexOf('第二行ABC') < 0) problems.push('编辑公告板文本后摘要页没有同步更新');
+      }
+      if (!wrapBd || !wrapBd._ev || typeof wrapBd._ev.input !== 'function') problems.push('#bdWidth 未接线 input(改宽度不会同步预览)');
+      else {
+        wrapBd.value = '20'; wrapBd._ev.input();
+        if (String(prevBd.style.maxWidth) !== '20ch') problems.push('修改每行宽度后预览 maxWidth 没有同步变化');
+        if (String(wrapBd.value) !== '20') problems.push('输入宽度时不应立刻改写正在编辑的数值');
+      }
+    }
+    if (callsBd.some(function (c) { return c.url.indexOf('/api/config') >= 0 && c.opt && c.opt.method === 'POST'; })) problems.push('编辑公告板预览时不应自动保存配置');
+  } catch (e) { problems.push('公告板预览同步断言异常: ' + e.message); }
+  // 混音台 UI 结构/文案(2026-12-19): 工具栏分组、独立监听行、Cue 分区标题、更多设置移到底部、关键 tooltip 必须存在.
+  try {
+    const mixerSrc = fs.readFileSync(path.join(PUB, 'mixer-page.js'), 'utf8');
+    if (mixerSrc.indexOf('mxpGroup') < 0 || mixerSrc.indexOf('mxpMonitorRow') < 0 || mixerSrc.indexOf('mxpSectionHead') < 0) problems.push('混音台工具栏分组/监听输出行/Cue 分区结构缺失');
+    if (mixerSrc.indexOf("tr('vmCueStartTitle')") < 0 || mixerSrc.indexOf("tr('vmCueAtHint')") < 0 || mixerSrc.indexOf("tr('vmTipMute')") < 0) problems.push('混音台 Cue/按钮说明文案接线缺失');
+    if (mixerSrc.indexOf('board.appendChild(adv);var cameras=[]') < 0) problems.push('混音台“更多设置”没有移动到 Cue 区域之后');
+    if (mixerSrc.indexOf('mxpWarn{display:none') < 0) problems.push('混音台空警告条仍占位');
+  } catch (e) { problems.push('混音台 UI 结构断言异常: ' + e.message); }
   // 页内提示条(M-20260911-24): alert 全部换成 note(), 得真能显示出来
   try {
     const { uiJsOrder: order6 } = require('./_ui-files.js');

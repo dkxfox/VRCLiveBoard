@@ -11,8 +11,8 @@
 
 - 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
 - 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
-- 当前开发窗口: 条目 **349–470**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**; **好友欢迎 1.4.0 多人连进见 470**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
+- 当前开发窗口: 条目 **349–471**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**; **好友欢迎 1.4.0 多人连进见 470**; **混音台/公告板界面优化见 471**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
 - 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
@@ -1303,6 +1303,27 @@
 - 提醒: 插件目录哈希变化 → 发布后需重新授权一次(本机已由维护者重新授权)；若改插件文件，授权再次失效，需再次 `/api/plugins/approve`。
 - 关联: `docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`、ISSUES M-20261219-03、DEV-NOTES 469；代码提交 `a16a26a`。
 
+## 471. 界面小优化: 混音台排版/文案 + 公告板预览随编辑同步(2026-12-19)
+- 用户需求: "对软件界面进行小范围优化，主要是针对一些排版和文本上不合理的地方。特别是新增加的混音台页面。另外我想把公告板页面的游戏内实际效果这个改成随着编辑同步更改预览的内容。不用刻意追求实时性。"
+- 混音台(`src/web/public/mixer-page.js`):
+  - 工具栏重新分组: 「布局」(A 通道条 / B VU 表) + 「预设」(音乐 / 电台 / 弹唱) + 操作组(开始/停止/保存/CABLE 安装说明)；「监听输出」独立一行，下拉 `flex:1 1 220px; max-width:380px`，解决 926px 窗口下标签单独换行、设备名被 190px 截断的问题。新增 `.mxpGroup/.mxpGroupLabel/.mxpTopActions/.mxpMonitorRow`。
+  - Cue 区域加 `.mxpSectionHead`(`同步 Cue` + `vmCueHint`)，文件 A/B 不再看起来挂在「更多设置」下；把「更多设置」移到最底部并改名为「更多设置（闪避 / 高通）」；Cue 面板标题改为「起播与对齐」(vmCueStartTitle)。
+  - 文案: `vmOutput` 主输出(虚拟线)→「虚拟跳线输出」并在 master 卡里按当前主输出动态显示 `虚拟跳线输出 → <设备>`(不再写死 CABLE)；`at(ms)`→`定时(ms)`、`提前(ms)`→`提前量(ms)` 并加 title 说明；新增 M/S/监听/跳线/压缩/预增益/Cue 清空槽 的 title 提示；`-inf dB`→`-∞ dB`；`vmLayoutB` B-VU→B VU 表；页面简介补首次使用引导。
+  - 排版: 隐藏的 `.mxpWarn` 不再占 32px 高度(改 display:none，`.on` 才显示)；下拉 11→12px、M/S 按钮 10→11px；更多设置 summary 11→12px。
+  - 未改任何音频路由/引擎/API/配置字段；仅 DOM 顺序/CSS/文案/title。
+- 公告板预览(`app.js` + `index.html`):
+  - `#bdText` 新增 input 监听 → `bdSyncPreviewFromInput()`: 把当前文本写回内存 `pages[curIdx].text`(不自动保存)、刷新 `#bdPrev`、左侧列表 `.snip`、仪表盘 `#pageText`；变量插入按钮后也调用。切换到别的页/按钮操作再回来不丢未保存文本。
+  - `#bdWidth` 加 input 监听：**不立即改写正在输入的数值**，只更新预览 `maxWidth`；失焦/change 才夹取 `8..144`。
+  - `applyBdPrevWidth()`: 原 `width=n ch` → `width:auto; maxWidth=n ch`，让「宽度随最宽一行自适应」文案成立(短行会收缩、长行按上限换行)。
+  - 文案: 预览标题「游戏内实际效果(聊天框 · 宽度随最宽一行自适应)」→「游戏内实际效果(聊天框 · 编辑时同步)」；「每行」→「每行最多」、「宽(半角)」→「个半角字符」；`boardHint` 去掉未实现的「拖动 /」(实际只有 ↑↓ 排序)；HTML 初始占位与预览文案同步更新。
+  - 不自动保存：只有「保存页面」才 POST `/api/config`；预览测试确认编辑输入期间无 POST。
+- 三语: 937→948 键(+11 新键；一批既有文案覆盖)，`i18n-check` 948 对齐、`i18n-usage` 476 引用、硬编码检查通过。
+- 验证:
+  - `frontend-boot` 新增两组断言：公告板输入→预览/列表/摘要页/宽度/不自动保存；混音台结构/分区/提示文案；通过。
+  - 真实浏览器(Edge headless CDP，926px 约等于 Electron 默认窗宽 + 1256px)：混音台 top 三组一行、监听行完整宽、无横向溢出；Cue 分区标题/提示、更多设置已到最底；公告板编辑 `第一行\n第二行ABC` 后 `#bdPrev`/列表/摘要即时更新，`maxWidth` 28ch→20ch 且宽度输入字段保持 20；截图复核。
+  - 门禁 `run-gates.ps1 -AllowDirty` → **15 PASS / 0 FAIL**；`smoke.ps1 -Port 19250 -Flow` → **SMOKE 15/0**（backend 200/0/1、plugin-behavior 99/0、capture-host 26/0/1，VRChat 未运行窗口用例 SKIP）。
+- 关联: SESSION 2026-12-19；修改 `mixer-page.js`、`app.js`、`lang.js`、`index.html`、`使用说明.txt`、`frontend-boot.js`。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1436,5 +1457,6 @@
 | 468 | 2026-12-18 | 本地视觉模型指引: LM Studio + Qwen3-VL-4B |
 | 469 | 2026-12-19 | VRChat OSC 状态误判 + 好友欢迎不触发: 日志 Errors Only; OSC 改 OSCQuery 探测 |
 | 470 | 2026-12-19 | 好友欢迎 v1.4.0: 多人连进自动加速 + 挨个排队 / 超时截止 |
+| 471 | 2026-12-19 | 界面小优化: 混音台排版/文案 + 公告板预览随编辑同步 |
 
 <!-- DEV-NOTES-INDEX:END -->
