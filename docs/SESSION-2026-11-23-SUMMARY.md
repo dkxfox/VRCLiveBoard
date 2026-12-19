@@ -1,6 +1,6 @@
-# SESSION 进度总结（最后更新 2026-12-18；文件名沿用 2026-11-23）
+# SESSION 进度总结（最后更新 2026-12-19；文件名沿用 2026-11-23）
 
-> 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–468** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`。
+> 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–469** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`。
 > 当前代码基线：`97f814d`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引；`main`/`origin` 与工作区状态以 `git log` / `git status` 为准）。
 > **重要：混音台尚未发布。** 公开最新 Release 仍是 2026-10-30 的 **v1.4.8「补漏」EA**（发布点 `04755fd`），发行包内没有混音台；`package.json` / `version.json` / README 仍是 1.4.8。下一版本未定，1.5.0「月光」目前只是 PLANNED 主题卡。
 > 本机（2026-12-17 笔记本）：无系统 Node/npm，使用 DSH 自带 Node v24.22.3 直接跑脚本；无 VB-CABLE。
@@ -14,6 +14,7 @@
 - 运镜已从混音台拆出（2026-11-30）：混音台 Cue 只发 `startedAt/leadMs/cameraSync` 信号；独立 camera-path 0.5.0 消费，仍是近似同步。
 - 本地 OCR 已退役（2026-12-18）：`plugins/ocrregion.js`、`tesseract.js`/模型依赖、`ocrtranslate` 的本地 OCR 回退已删除；截图翻译只走多模态视觉模型（未配置视觉接口直接报错）；旧 `sources.ocrregion`/`ocrtl.mode`/ocrregion 插件记录由启动迁移清理；三语 UI/使用说明/依赖清单同步（见 DEV-NOTES 467）。
 - 本地视觉模型指引（2026-12-18，可选）：翻译系统页新增「本地视觉模型（可选）」指引盒 + LM Studio 一键地址/读本机模型/测试视觉连接；本机实验装好 LM Studio 0.4.31 + Qwen3-VL-4B-Instruct（`qwen/qwen3-vl-4b`，3.33GB），实测可用但 6GB 显存很紧、首张慢、4B 偶有误译；本地回环截图自动限长边 1024；当前用户 `config.json` 已切换到 `http://127.0.0.1:1234/v1` / `qwen/qwen3-vl-4b` 供体验（原 DeepSeek 地址随时可改回），详见 DEV-NOTES 468 / docs/LOCAL-VISION.md。
+- VRChat OSC 状态/好友欢迎（2026-12-19）：VRChat 的 Logging=Errors Only 使 output_log 只有 Error 行；旧实现读日志里的 OSC 行与 OnPlayerJoined 全部失效。已把 `vrcstatus.js` 改为用 VRChat PID→TCP 端口→OSCQuery `/HOST_INFO` 异步探测（本机 13609/OSC 9000），`/api/status` 现为 `vrcOn=true, oscEnabled=true`；并加日志级别警告（`logFull:false` 时提示把 VRChat Settings→Debug→Logging 改 Full）。好友欢迎代码/接线正常，**需 VRChat Logging=Full 重启后才会有事件**（已把注册表 LOGGING_ENABLED 0→1，待用户重启确认）；好友欢迎的旧式名单编辑面板本版仍不支持（M-20260920-01）。详见 DEV-NOTES 469 / ISSUES M-20261219-01/02。
 
 ## 1. 已完成功能
 
@@ -52,6 +53,7 @@
 - 卡顿排查（20:41–22:28，详见 DEV-NOTES 466）：修复前 perf 报告事件循环 p90 2.18s / p99 7.0s / 67 次尖峰；根因是①`refreshVars` 不看开关每 5s 采硬件（`si.networkStats` 19.5s、阻塞 8.7s，且无 in-flight 合并）；②OCR 区域源在无目标窗口时被反复重试/叠加（截图助手冷启动 19.5s vs 8s 超时）；③诊断发现 `resolvePython` 同步 21s、Z: 冷加载极慢。已修：硬件懒加载+os 内存+异步`netstat -e`+in-flight、按需刷新、composer 源级 `_busy`、diagperf 可重新 arm、`resolvePython` 结果缓存、electron 慢启动后反复重载控制台直到成功；本机关闭 OCR 区域源。最终重启（22:22–22:28）：控制台自动加载成功，`/api/status` 30s 探针 60/60 正常（p50 1ms / p99 45ms / max 45ms），完整 300s perf p50 19ms / p90 22ms / p99 145ms / max 503ms（3 次尖峰：启动 503ms + 两次约 146ms），`slowOps={}`、无 hardware/OCR tick，`/api/env` 147ms，media 助手正常拉起；重启仍受 Z: 依赖冷加载慢影响。
 - 本地 OCR 退役（2026-12-18，详见 DEV-NOTES 467）：删除 `plugins/ocrregion.js` 与 tesseract 依赖/回退，截图翻译只走视觉模型；`ocrtranslate.js` 未配视觉接口直接报错；`configio` 启动迁移清理旧 `sources.ocrregion`/`ocrtl.mode`/插件记录；UI 移除"识别方式"下拉与 OCR 相关文案，三语 909→901 键；`THIRD-PARTY`/`SECURITY-BASELINE`/`make-dist` 同步。验证：常规门禁 15 PASS/0 FAIL；隔离冒烟 SMOKE 15/0、backend-flow 197/0/1、plugin-behavior 67/0、capture-host 26/0/1；17:35 真实重启迁移 INFO 写回 config，窗口正常、sources 无 ocrregion、ocrtl 无 mode；依赖清单与基线一致。
 - 本地视觉模型指引（2026-12-18，详见 DEV-NOTES 468 / `docs/LOCAL-VISION.md`）：本机 LM Studio 0.4.31+1 + `qwen/qwen3-vl-4b`（Instruct Q4_K_M，3.33GB）实跑；新增 `/api/ocrtl-vision/models`、`/api/ocrtl-vision/test` 与三语指引/按钮；本地回环截图自动 `maxdim=1024, scale=1`（实测 1024×576，2.5s）；640×200 合成图连接测试空闲后首张 48.6s、重测 6.6s；真实截图 1920 全图会 >100s 超时、960 全图预热后 ~9s、中心裁剪 1024×384 ~6.6–7.6s；智能档空结果正确；4B 精度可用但非云端等价。
+- VRChat OSC 误判/好友欢迎（2026-12-19，详见 DEV-NOTES 469 / ISSUES M-20261219-01/02）：实测现场 `LOGGING_ENABLED=0`、log 无 `[Behaviour]`/`OSC`/`OnPlayerJoined`；OSCQuery `/HOST_INFO` 在 TCP 13609 返回 OSC_PORT 9000；改 `vrcstatus` 异步探测后首次 400ms、缓存 0ms，21:00 重启新版 `/api/status` 为 `vrcOn=true, oscEnabled=true, oscPort=9000, oscqueryPort=13609, source=oscquery, logFull=false`；门禁 15/0、冒烟 15/0、`backend-flow` 200/0/1、`plugin-behavior` 77/0（+10）、`capture-host` 27/0、`frontend-boot` 通过；模拟 Full 日志可产 Alice 快照 + Bob 真实进房事件。**21:04:45 VRChat 已热切 Full**（`Logging Enabled set to: Full`、`OSC enabled: True`），21:07 `logFull:true`；21:04:58 `OnPlayerJoined ·小邹·`（不在好友名单，正常不欢迎）。**待名单内好友下一次进房实机确认欢迎**。
 - 前一轮（原主力机，2026-11-28/12-01）实测：CABLE 往返约 100–126ms；192kHz/24bit、598MB FLAC 单/双 Cue 1.00–1.01x；并发/单核 BelowNormal 模拟 0.98–1.01x；Cue 运行中音量 1→0.2 时 status level 0.29999→0.05999、PID 不变（DEV-NOTES 430/431/449/460）。
 - 详细记录：DEV-NOTES **449–464**。
 
@@ -63,6 +65,7 @@
 - 本机 `config.json` 迁移后的 mixer 设备仍是主力机名称（`CABLE Input`、`Front Mic (Realtek USB Audio)`、`Realtek USB Audio`），本机设备列表里没有这些；实机混音前需在混音台界面重选本机设备（可用 VoiceMeeter VAIO，或先安装 VB-CABLE）。
 - 性能：`resolvePython` 已缓存，但首次探测仍同步（热后数秒/冷时约 21s；`.pydist` 在 Z:，import winsdk 18.8s）；`/api/health` 的 portCheck 偏重，存活探针用 `/api/status`。本地 OCR/OCR 区域源已整体移除，不再有"保持关闭"的开关；从 Z: 冷加载 Node 模块极慢（systeminformation 28–68s、osc 91s、输入法 104s），长期实机建议把工作副本或 `node_modules`/`.pydist` 复制到本地盘。既有前端 `applyLang` bdVar 静默报错不影响界面。
 - 本地视觉模型：LM Studio 0.4.31 + Qwen3-VL-4B-Instruct 加载后实测占约 3.5GB 显存（6GB 卡只余 ~0.1GB，本机还有 MuMu/QQ 等占显存；要先关其它占显存程序），TTL 10 分钟自动卸载；首次/空闲后首张可能 20–50 秒（本机首次连接测试 48.6 秒），预热后约 5–15 秒；4B 输出偶有误译，不能当云端等级替代；当前为可选指引与实验配置，不随包分发模型/安装器，不自动安装。
+- VRChat 日志级别：好友欢迎强依赖 `Settings → Debug → Logging = Full`；仅错误日志下 OSC 检测已由 OSCQuery 解决，但玩家进房事件没有替代来源。本机注册表 LOGGING_ENABLED 0→1 已于 21:04:45 被 VRChat 热应用，当前日志含 Debug/Info 与 `OnPlayerJoined`；若后续游戏更新把设置重置，需在游戏内改回 Full。好友欢迎名单编辑面板（旧式 panel）仍未恢复，改名单前需另做；名单内好友真实进房欢迎尚未观察到（下一个好友进房时请确认）。
 - 麦克风降噪是 managed 高通+门限+独立可选压缩，不是谱降噪；RNNoise 原生 DLL 未引入。
 - 预设增益/降噪与 Cue 麦克风回避仍待用户听感/实机确认（功能卡仍为 BUILD）。
 - 听写（G4）为实验功能，按用户 2026-12-17 指示不作为现阶段开发/验收重点；混音台验收不包含 G4。

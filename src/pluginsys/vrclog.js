@@ -30,6 +30,7 @@ function isSnapshotJoin(roomEntryAt, joinTs, windowMs) {
 let ownUserId = null;
 let pendingJoins = [];
 let awaitingSelf = false;
+let lastJoinAt = 0;
 const SELF_BUFFER_FALLBACK_MS = 60000;
 function displayKey(raw) {
   return String(raw || '')
@@ -61,6 +62,10 @@ function lineTs(line) {
   const m = String(line || '').match(/^(\d{4})\.(\d{2})\.(\d{2})\s+(\d{2}):(\d{2}):(\d{2})/);
   if (!m) return null;
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), Number(m[4]), Number(m[5]), Number(m[6])).getTime();
+}
+function lineLooksInfo(line) {
+  // Full 日志才有 Debug/Info/Log 行；Errors Only 只有 Error 行(2026-12-19 实测)。
+  return /^\d{4}\.\d{2}\.\d{2}\s+\d{2}:\d{2}:\d{2}\s+(?:Debug|Info|Log)\s+-/.test(String(line || ''));
 }
 
 function vrcDir() {
@@ -127,6 +132,7 @@ function handleLine(line, emit) {
     if (seen.has(key)) return;
     seen.add(key);
     const already = ownUserId ? false : isSnapshotJoin(roomEntryAt, ts, SNAPSHOT_MS);
+    lastJoinAt = Date.now();
     bus.emit('player.joined', ev.name, { alreadyInWorld: already, sinceRoomSec: roomEntryAt > 0 ? Math.round((ts - roomEntryAt) / 1000) : null });
     return;
   }
@@ -148,12 +154,14 @@ function poll() {
     if (isNew) {
       // 新会话日志: 全部按"已在场"处理, 不逐个触发
       lastLog = log;
+      lastLog.hasInfo = false;
       seen = new Set();
       try {
         const st = fs.statSync(log.path);
         lastLog.size = st.size;
         const raw = fs.readFileSync(log.path, 'utf8');
         for (const line of raw.split(/\r?\n/)) {
+          if (lineLooksInfo(line)) lastLog.hasInfo = true;
           handleLine(line, false);
         }
         awaitingSelf = false;
@@ -170,7 +178,10 @@ function poll() {
     fs.closeSync(fd);
     lastLog.size = st.size;
     const chunk = buf.toString('utf8');
-    for (const line of chunk.split(/\r?\n/)) handleLine(line, true);
+    for (const line of chunk.split(/\r?\n/)) {
+      if (lineLooksInfo(line)) lastLog.hasInfo = true;
+      handleLine(line, true);
+    }
   } catch (e) { /* 忽略单轮错误 */ }
 }
 function start() {
@@ -181,13 +192,28 @@ function start() {
 function stop() {
   if (watcher) { clearInterval(watcher); watcher = null; }
 }
+// 诊断用(2026-12-19): 好友欢迎完全依赖 player.joined；若 VRChat Logging=Errors Only,
+// 日志里没有 Debug/Info/[Behaviour] 行，事件永远不会产生，界面须明确提示用户改 Logging=Full。
+function getDiagnostics() {
+  return {
+    path: lastLog ? lastLog.path : null,
+    hasInfoLines: lastLog ? !!lastLog.hasInfo : null,
+    loggingLooksErrorsOnly: lastLog ? lastLog.hasInfo === false : null,
+    pendingJoins: pendingJoins.length,
+    awaitingSelf: awaitingSelf,
+    seenPlayers: seen.size,
+    lastJoinAt: lastJoinAt || 0
+  };
+}
 module.exports = {
   start, stop,
+  getDiagnostics: getDiagnostics,
   on: function (e, fn) { bus.on(e, fn); },
   off: function (e, fn) { bus.off(e, fn); },
   isSnapshotJoin: isSnapshotJoin, SNAPSHOT_MS: SNAPSHOT_MS,
   __parseLineForTest: parseLine,
   __resetSnapshotForTest: function () { ownUserId = null; pendingJoins = []; awaitingSelf = false; seen = new Set(); roomEntryAt = 0; },
   __feedLineForTest: function (line) { handleLine(line, true); },
-  __pendingCountForTest: function () { return pendingJoins.length; }
+  __pendingCountForTest: function () { return pendingJoins.length; },
+  __lineLooksInfoForTest: lineLooksInfo
 };

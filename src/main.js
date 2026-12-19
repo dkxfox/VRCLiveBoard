@@ -10,7 +10,7 @@ const { createSource: createHardware, collect: collectHardware } = require('./so
 const { createSource: createMedia } = require('./sources/media');
 const { createSource: createPages } = require('./sources/pages');
 const { setAutostart, isEnabled } = require('./autostart');
-const { getVrcStatus } = require('./vrcstatus');
+const { refreshVrcStatus } = require('./vrcstatus');
 const { runHousekeeping } = require('./housekeeping');
 const { PluginManager } = require('./pluginsys/manager');
 const { MixerManager } = require('./audio/mixer-manager');
@@ -129,11 +129,26 @@ async function main() {
   const mocap = new MocapService({ logger: logger });
   process.on("exit", function () { try { mocap.stop("退出"); } catch (e) {} });
 
-  const ivVrc = setInterval(function () {
-    const st = getVrcStatus();
-    composer.vrcOn = !!(st.running && st.oscEnabled);
-    composer.vrcInfo = st;
-  }, 5000);
+  // VRChat 状态改用 OSCQuery 异步探测(2026-12-19): 不再每 5 秒同步读日志/猜 OSC。
+  // 结果最多缓存 3 秒，主进程和页面 /api/ports/check 的并发调用共享同一次探测。
+  let vrcPolling = false;
+  let vrcLogWarned = false;
+  function pollVrc() {
+    if (vrcPolling) return;
+    vrcPolling = true;
+    refreshVrcStatus().then(function (st) {
+      composer.vrcOn = !!(st.running && st.oscEnabled);
+      composer.vrcInfo = st;
+      if (st.running && st.logFull === false) {
+        if (!vrcLogWarned) {
+          vrcLogWarned = true;
+          logger.warn('[VRChat] 日志级别为「仅错误」(Errors Only): 收不到 OnPlayerJoined, 好友欢迎不会触发。请到 VRChat → Settings → Debug → Logging 改为 Full 并重启游戏; OSC 状态已改用 OSCQuery 检测, 不受日志级别影响。');
+        }
+      } else if (st.logFull === true) vrcLogWarned = false;
+    }).catch(function () {}).then(function () { vrcPolling = false; });
+  }
+  pollVrc();
+  const ivVrc = setInterval(pollVrc, 5000);
 
   // 硬件变量常驻刷新: 只有确实有启用源/公告板页面用到硬件变量时才采集。
   // 2026-12-17: 原先不管源是否关闭都每 5 秒采一次; 本机 si.networkStats/si.mem 极慢,

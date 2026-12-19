@@ -319,6 +319,14 @@ function plgCard(p){var en=!!(p.enabled||p.run),ap=!!p.approved;var d=document.c
     var pnote = document.createElement('span'); pnote.className = 'sub'; pnote.textContent = tr('plgPanelGone');
     pbody.appendChild(pnote);
   }
+  // 好友欢迎(2026-12-19): 它只监听 VRChat 日志的 OnPlayerJoined; VRChat Logging=Errors Only 时永远收不到事件.
+  if (pbody && p.id === 'friend-welcome') {
+    var fnote = document.createElement('div'); fnote.className = 'sub'; fnote.style.marginTop = '6px';
+    var vinfo = window._vrcInfo || {};
+    if (vinfo.running && vinfo.logFull === false) { fnote.style.color = 'var(--warn)'; fnote.textContent = tr('fwNeedFullLog'); }
+    else { fnote.textContent = tr('fwRequiresFullLog'); }
+    pbody.appendChild(fnote);
+  }
  return d;}
 function renderPlgCards(){var el=$('plugCards');if(!el)return;el.innerHTML='';if(!plgArr.length){el.innerHTML='<div class="sub">'+tr('plgNoPlugins')+'</div>';return;}plgArr.forEach(function(p){el.appendChild(plgCard(p));});}
 async function loadPlugins(){try{var r=await fetch('/api/plugins');var list=await r.json();plgArr=Array.isArray(list)?list:(list.plugins||list.entries||[]);
@@ -339,13 +347,14 @@ function renderSrcTable(force){var tb=$('srcRows');if(!tb)return;
   tb._sig=sig;tb.innerHTML='';(window._srcs||[]).forEach(function(x){var rowEl=document.createElement('tr');var td1=document.createElement('td');srcTok(td1,x);var td2=document.createElement('td');td2.textContent=tr(NM(x.id));var td3=document.createElement('td');var sm=(x.id==='media'&&x.helperRunning!==undefined)?(' · '+(x.helperRunning?tr('smtcRun'):tr('smtcDown'))):'';td3.textContent=tr(DSC(x.id))+sm+(x.lastError?(' · '+String(x.lastError).slice(0,60)):'');var td4=document.createElement('td');var pi=document.createElement('input');pi.type='number';pi.value=x.priority;pi.style.width='62px';pi.onchange=async function(){try{await fetch('/api/sources',{method:'POST',body:JSON.stringify({id:x.id,priority:Number(pi.value)||0})});}catch(e){apiFail('sec-sources',e);}pollStatus();};td4.appendChild(pi);rowEl.appendChild(td1);rowEl.appendChild(td2);rowEl.appendChild(td3);rowEl.appendChild(td4);tb.appendChild(rowEl);});}
 function setDot(id,cls){var e=$(id);if(e)e.className='dot '+(cls||'');}
 async function pollStatus(){var s=null;try{
-  s=await (await fetch('/api/status')).json();var v=s.vrc||{};
+  s=await (await fetch('/api/status')).json();var v=s.vrc||{};window._vrcInfo=v;
   window._vrcRunning=!!(v.running&&v.oscEnabled);window._srcs=s.sources||[];renderSrcTable();try{applyAnim();}catch(e){} // 运行状态变了要重判"游戏时自动停用动效"(M-20260911-18)
   document.querySelectorAll('.sw[data-src]').forEach(function(sw){var src=window._srcs.find(function(x){return x.id===sw.dataset.src;});if(src)sw.classList.toggle('on',!!src.enabled);});
   var ccur=$('curChat');if(ccur&&s.current&&s.current.text!=null)ccur.textContent=s.current.text;
-  var hp=$('hpDot'),ht=$('hpText');var ok=v.running&&v.oscEnabled;if(hp&&ht){hp.className='dot '+(ok?'on':'warn');ht.textContent=ok?tr('hpNormal'):tr('hpCheck');}
-  if(v.running&&v.oscEnabled){setDot('vrcDot','on');$('vrcText').textContent=tr('running');}else if(v.running){setDot('vrcDot','warn');$('vrcText').textContent=tr('vrcOscOff');}else{setDot('vrcDot','');$('vrcText').textContent=tr('notRunning');}
-  setDot('oscDot',v.oscEnabled?'on':'');$('oscText').textContent=v.oscEnabled?tr('oscOn'):tr('oscOff');
+  var hp=$('hpDot'),ht=$('hpText');var ok=v.running&&v.oscEnabled;var hpOk=!!(ok&&v.logFull!==false);if(hp&&ht){hp.className='dot '+(hpOk?'on':'warn');ht.textContent=hpOk?tr('hpNormal'):(ok?tr('hpLogWarn'):tr('hpCheck'));}
+  if(v.running&&v.oscEnabled){setDot('vrcDot','on');$('vrcText').textContent=tr('running');}else if(v.running&&v.oscEnabled===null){setDot('vrcDot','warn');$('vrcText').textContent=tr('vrcUnknown');}else if(v.running){setDot('vrcDot','warn');$('vrcText').textContent=tr('vrcOscOff');}else{setDot('vrcDot','');$('vrcText').textContent=tr('notRunning');}
+  setDot('oscDot',v.oscEnabled?'on':'');$('oscText').textContent=v.oscEnabled?tr('oscOn'):(v.running&&v.oscEnabled===null?tr('oscUnknown'):tr('oscOff'));
+  var lw=$('vrcLogWarn');if(lw){var showWarn=!!(v.running&&v.logFull===false);lw.hidden=!showWarn;lw.textContent=showWarn?tr('vrcLogErrorsOnly'):'';}
   var pc=await (await fetch('/api/ports/check')).json();var u=pc.udp9000||{};
   if(u.occupied){var nm=u.name||'';var isV=nm.indexOf('VRChat')>=0;setDot('udpDot',isV?'on':'off');$('udpText').textContent=isV?tr('udpVrc'):(tr('udpBusy')+': '+nm);}else{setDot('udpDot','');$('udpText').textContent=tr('udpFree');}
 }catch(e){apiFail('#udpText',e);return;}

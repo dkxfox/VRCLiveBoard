@@ -464,6 +464,28 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
       if (String(outLv.textContent || '').indexOf('HELLO 世界') < 0) problems.push('测试视觉连接成功结果没有显示出来');
     }
   } catch (e) { problems.push('本地视觉模型指引断言异常: ' + e.message); }
+  // VRChat 日志级别提醒(2026-12-19): OSCQuery 已判定 OSC 开, 但 VRChat Logging=Errors Only 时,
+  // output_log 里没有 OnPlayerJoined -> 好友欢迎永远不触发; 必须显式提示改 Logging=Full.
+  try {
+    const { uiJsOrder: orderVrc } = require('./_ui-files.js');
+    const sV = makeSandbox();
+    const defV = sV.fetch;
+    sV.fetch = async function (u, o) {
+      const uu = String(u);
+      if (uu.indexOf('/api/status') >= 0) return { ok: true, status: 200, json: async () => ({ vrcOn: true, vrc: { running: true, oscEnabled: true, oscPort: 9000, oscqueryPort: 13609, logFull: false }, time: 1, current: { text: 'x' }, sources: [] }), text: async () => '' };
+      if (uu.indexOf('/api/ports/check') >= 0) return { ok: true, status: 200, json: async () => ({ udp9000: { occupied: true, pid: 23624, name: 'VRChat.exe' }, tcpAround: [], vrc: { running: true, oscEnabled: true, oscPort: 9000, logFull: false } }), text: async () => '' };
+      return defV(u, o);
+    };
+    runUi(sV, orderVrc(ROOT));
+    await new Promise(function (r) { setTimeout(r, 20); });
+    const dV = sV.document;
+    const warnV = dV.getElementById('vrcLogWarn');
+    if (!warnV) problems.push('index.html 缺少 #vrcLogWarn(VRChat 日志级别提醒)');
+    else if (warnV.hidden !== false || String(warnV.textContent || '').indexOf('Logging') < 0) problems.push('VRChat 日志为 Errors Only 时没有提示去把 Logging 改成 Full(好友欢迎依赖)');
+    if (String((dV.getElementById('vrcText') || {}).textContent || '') !== '运行中') problems.push('OSCQuery 判定 OSC 已开时, VRChat 状态没有显示运行中');
+    if (String((dV.getElementById('oscText') || {}).textContent || '') !== '已开启') problems.push('OSCQuery 判定 OSC 已开时, OSC 状态没有显示已开启');
+    if (String((dV.getElementById('hpText') || {}).textContent || '').indexOf('日志级别') < 0) problems.push('日志级别为 Errors Only 时健康胶囊没有提示检查日志级别');
+  } catch (e) { problems.push('VRChat 日志级别提醒断言异常: ' + e.message); }
   // 页内提示条(M-20260911-24): alert 全部换成 note(), 得真能显示出来
   try {
     const { uiJsOrder: order6 } = require('./_ui-files.js');

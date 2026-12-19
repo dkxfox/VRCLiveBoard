@@ -114,8 +114,8 @@ function effPluginSec() {
       }
     } catch(e){noteFail('端口体检',e);}
     try {
-      const vrc = require('../vrcstatus').getVrcStatus();
-      out.vrc = { running: !!vrc.running, oscEnabled: !!vrc.oscEnabled, oscPort: vrc.oscPort || null };
+      const vrc = await require('../vrcstatus').refreshVrcStatus();
+      out.vrc = { running: !!vrc.running, oscEnabled: vrc.oscEnabled === null || vrc.oscEnabled === undefined ? null : !!vrc.oscEnabled, oscPort: vrc.oscPort || null, oscqueryPort: vrc.oscqueryPort || null, logFull: vrc.logFull, source: vrc.source || 'none' };
     } catch(e){noteFail('端口体检',e);}
     return out;
   }

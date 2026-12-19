@@ -8,6 +8,7 @@
 >
 > **2026-12-17 说明**：`main` 分支自 2026-11-23 起包含**尚未发布**的“虚拟混音台”开发内容，未随 v1.4.8 打包；公开下载仍以 Releases 的最新发行包为准，混音台将随下一版本发布。
 > **2026-12-18 说明**：本地 OCR（tesseract）识别已移除；截图翻译只保留多模态视觉模型，OCR 区域字幕源同步退役。新增可选的 **LM Studio + Qwen3-VL-4B** 本地视觉模型部署指引（见 `docs/LOCAL-VISION.md` 与控制台「翻译系统」页）。
+> **2026-12-19 说明**：VRChat OSC 状态改为通过 OSCQuery `/HOST_INFO` 检测，不再依赖 `output_log`（VRChat Logging=Errors Only 也能正确显示）；**好友欢迎仍需把 VRChat → Settings → Debug → Logging 改为 Full** 才能收到玩家进房事件（控制台会提示当前日志级别）。
 
 ## 功能一览
 

@@ -46,7 +46,25 @@ try {
     ok(parseLine('2026.09.12 15:54:55 Debug      -  [Behaviour] OnPlayerJoined 名字 (usr_11111111-2222-3333-4444-555555555555)') !== null, '解析 Behaviour 的真实进房行');
     ok(parseLine('2026.09.12 15:54:55 Debug      -  [VisitorsInformationBoard] 174.37 / OnPlayerJoined / player=某某(local)') === null, '忽略 VisitorsInformationBoard 的伪进房行');
   } else note('vrclog 未导出 parseLine, 跳过解析断言');
+  if (typeof vrclog.__lineLooksInfoForTest === 'function') {
+    ok(vrclog.__lineLooksInfoForTest('2026.10.30 15:10:32 Debug      -  [Behaviour] OnPlayerJoined Alice (usr_x)') === true, 'Full 日志识别: Debug/Info 行 -> 可收到玩家事件');
+    ok(vrclog.__lineLooksInfoForTest('2026.12.19 20:04:09 Error      -  StyleEngine: Missing resource reference') === false, 'Errors Only 日志识别: 只有 Error 行 -> 好友欢迎收不到事件');
+  } else note('vrclog 未导出日志级别检测, 跳过');
 } catch (e) { ok(false, 'vrclog 快照判定断言异常: ' + e.message); }
+
+// 2026-12-19: OSC 状态不再依赖 output_log(VRChat Logging=Errors Only 时里面没有 OSC/玩家行)。
+// 改为通过 VRChat 的 OSCQuery /HOST_INFO 判断(随机端口, 用进程 PID -> 监听端口发现)。
+try {
+  const vrcst = require(path.join(ROOT, 'src', 'vrcstatus.js'));
+  ok(vrcst.__looksLikeFullLog('2026.10.30 15:10:32 Debug      -  [Behaviour] OnPlayerJoined Alice (usr_x)') === true, 'vrcstatus: Full 日志判定为可收事件');
+  ok(vrcst.__looksLikeFullLog('2026.12.19 20:04:09 Error      -  StyleEngine: Missing resource reference') === false, 'vrcstatus: 仅 Error 日志判定为 Errors Only(用于 UI 警告)');
+  const hi = vrcst.__parseHostInfo({ NAME: 'VRChat-Client-E53A9D', OSC_IP: '127.0.0.1', OSC_PORT: 9000, OSC_TRANSPORT: 'UDP' });
+  ok(hi && hi.oscPort === 9000, 'OSCQuery HOST_INFO 解析出 OSC_PORT(9000)');
+  ok(vrcst.__parseHostInfo({ NAME: 'other-app', OSC_PORT: 9000 }) === null, '非 VRChat 的 HOST_INFO 不误判');
+  const tcpRows = vrcst.__parseTcpListen('  TCP    127.0.0.1:13609        0.0.0.0:0              LISTENING       23624\r\n  TCP    127.0.0.1:19190        0.0.0.0:0              LISTENING       31960');
+  ok(tcpRows.length === 2 && tcpRows[0].port === 13609 && tcpRows[0].pid === 23624, 'netstat LISTENING 行解析端口/PID');
+  ok(vrcst.__parseTasklistPids('"VRChat.exe","23624","Console","1","1,234 K"\r\n"electron.exe","31960","Console","1","100 K"').join(',') === '23624', 'tasklist 只取 VRChat.exe 的 PID');
+} catch (e) { ok(false, 'VRChat OSCQuery 状态检测断言异常: ' + e.message); }
 
 function loadPlugin(id) {
   const factory = require(path.join(ROOT, 'plugins', id, 'index.js'));
@@ -76,6 +94,27 @@ function loadPlugin(id) {
 
 (async function () {
   console.log('[plugin-behavior] 插件行为断言');
+
+  // 2026-12-19: 用本地 mock OSCQuery 服务验证 /HOST_INFO 探测(不依赖真实 VRChat)。
+  try {
+    const vrcst = require(path.join(ROOT, 'src', 'vrcstatus.js'));
+    const http = require('http');
+    let mode = 'vrchat';
+    const srv = http.createServer(function (req, res) {
+      if (req.url === '/HOST_INFO') {
+        res.setHeader('Content-Type', 'application/json');
+        res.end(JSON.stringify(mode === 'vrchat' ? { NAME: 'VRChat-Client-TEST', OSC_IP: '127.0.0.1', OSC_PORT: 9000, OSC_TRANSPORT: 'UDP' } : { NAME: 'other', OSC_PORT: 9000 }));
+      } else { res.statusCode = 404; res.end('{}'); }
+    });
+    await new Promise(function (resolve) { srv.listen(0, '127.0.0.1', resolve); });
+    try {
+      const port = srv.address().port;
+      const h = await vrcst.__probeOscQuery(port, 500);
+      ok(h && h.oscPort === 9000 && h.port === port, 'OSCQuery /HOST_INFO 可达 -> 判定 OSC 已开(不读日志)');
+      mode = 'other';
+      ok((await vrcst.__probeOscQuery(port, 500)) === null, '非 VRChat 的 /HOST_INFO 不判定为 OSC 已开');
+    } finally { await new Promise(function (resolve) { srv.close(resolve); }); }
+  } catch (e) { ok(false, 'VRChat OSCQuery HTTP 探测断言异常: ' + e.message); }
 
   // ① friend-welcome: 播报失败必须解锁 busy(否则此后所有好友进房被静默丢弃) + 名字精确匹配
   try {

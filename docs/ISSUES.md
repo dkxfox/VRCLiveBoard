@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-18 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 464）；M-20260928-01 本地 OCR 处置已于 2026-12-18 拍板并落地（见 M-20261218-01 / DEV-NOTES 467）。
+> **2026-12-19 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468/469）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）。
 
 ## 卡片模板
 
@@ -21,6 +21,26 @@
 ```
 
 ---
+
+## 2026-12-19 收口（已修复；好友欢迎需用户启用 Full 日志）
+
+### M-20261219-01 OSC 状态误判：能发 OSC，但控制台显示「OSC 未开」
+- 状态: FIXED
+- 严重度: S2（主状态误报，连带把「OSC 未开」当作不能发消息）
+- 来源: 用户 2026-12-19 晚间反馈（当时 VRChat 正在运行且能发送 OSC）
+- 根因: VRChat 的 `Settings → Debug → Logging` 为 **Errors Only**，当前 `output_log_*.txt` 只有 Error 行，没有旧实现依赖的 `OSC enabled: True` / `of type OSC on 9000`（`[Behaviour]` 行=0）。实际上 VRChat 正常在 UDP 9000 收 OSC，并在本机 TCP 随机端口（本次 13609）提供 OSCQuery；`GET /HOST_INFO` 返回 `NAME=VRChat-Client-E53A9D, OSC_PORT=9000`。
+- 改动: `src/vrcstatus.js` 改为异步探测：`tasklist` 找 VRChat PID → `netstat -ano -p tcp` 找该 PID 的 LISTENING 端口 → 请求 `/HOST_INFO` 校验 NAME/OSC_PORT；在线即 OSC 已开（端口 9000，OSCQuery 13609），不读日志；断线/重启 VRChat 自动重发现；3 秒缓存。`main.js` 异步 5 秒轮询；`server.js` `/api/ports/check` 用同一结果并返回 `oscqueryPort/logFull/source`；`/api/status`、`/api/health` 带出；前端未确认状态显示"待确认"而非"关闭"，日志为仅错误时显示 `#vrcLogWarn` 并提示检查日志级别。新增测试 `plugin-behavior`(vrcstatus 解析 + mock `/HOST_INFO`) 与 `frontend-boot`(状态栏)。三语 919→924 键。
+- 验证: `refreshVrcStatus({force:true})` 实测 400ms → `running:true, oscEnabled:true, oscPort:9000, oscqueryPort:13609, source:'oscquery'`；21:00 重启新版后 `/api/status` `vrcOn=true`、`oscEnabled=true`，`/api/ports/check` udp9000=VRChat.exe(23624)、`/api/health` 一致；`plugin-behavior` 77/0。
+- 关联: DEV-NOTES 469；M-20261219-02（同一日志级别的另一后果）
+
+### M-20261219-02 好友欢迎不触发（VRChat 日志 Errors Only + 旧式设置面板不可用）
+- 状态: FIXED（VRChat Logging 已于 21:04:45 热切为 Full；待名单内好友进房实机确认欢迎）
+- 严重度: S2（官方随包插件完全失效；名单已配置）
+- 来源: 用户 2026-12-19「好友欢迎的插件也不好用」
+- 根因: 插件与 `player.joined` 接线均正常(`plugin-behavior` 覆盖)；但 `vrclog` 依赖 `[Behaviour] Entering Room / OnPlayerJoined`，当前日志为 Errors Only，一行都没有 → 永远不触发。`[Behaviour]`=0、`OnPlayerJoined`=0 为现场证据。另：该插件的名单编辑走旧式 `panel`，本版控制台按 M-20260920-01 不支持 panel，设置入口本来就不显示。
+- 改动: `vrclog.js` 加日志级别诊断 `lineLooksInfo()` / `getDiagnostics()`；前端状态栏 `#vrcLogWarn` + 健康胶囊「检查日志级别」+ 好友欢迎插件卡说明（Errors Only 高亮）；`main.js` 首次检测到 Errors Only 时日志警告一次，提示 `VRChat → Settings → Debug → Logging = Full`。不建议用 OSCQuery 代替加入事件（OSCQuery 无玩家列表，只有本地 avatar 参数；好友欢迎必须依赖 Full 日志或另一套社交 API，后者未引入）。现有名单 11 人仍在 `config.json`，不影响触发；改名单需另恢复旧式面板（M-20260920-01，未在本轮做）。
+- 验证: 本机模拟 Full 日志时序：初始仅 Error → `loggingLooksErrorsOnly:true`；追加 `Entering Room`/`Joining ...hidden(usr_self)`/joins 后 → hasInfoLines=true，Alice 标为进房快照不触发、Bob 触发 `player.joined`；`plugin-behavior` 由 67/0→77/0。已把 VRChat 注册表 `LOGGING_ENABLED_h120798204` 由 0 改 1，VRChat 于 **21:04:45** 热应用：日志出现 `Logging Enabled set to: Full` 与 `OSC enabled: True`，21:07 `/api/status` `logFull:true`；21:04:58 出现 `OnPlayerJoined ·小邹·`（不在好友名单、未触发欢迎属正常）。名单内好友的实际欢迎待下一次进房事件确认。
+- 关联: DEV-NOTES 469；M-20260920-01（旧式面板 WONTFIX）
 
 ## 2026-12-18 收口（已修复）
 
