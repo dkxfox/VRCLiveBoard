@@ -48,7 +48,7 @@
 - 来源: 用户 2026-12-19 晚：“如果短时间多个好友同时进入就改变轮训展示的频率和间隔时间，可以选择挨个排队展示还是超过多久后终止展示内容。”
 - 改动: `plugins/friend-welcome` v1.4.0：匹配好友全部入 FIFO 队列（不再 busy 丢弃）；相邻进房间隔 ≤ `burstWindowMs` 进入连进模式（`burstEachMs`/`burstLoops`/`burstGapMs` 实时加速，第一句后也能切换）；`burstMode` 可选 `queue`（全部排队）或 `cutoff`（同批≥2 人从本批第一位进房起 `cutoffMs` 截止，到点不发新句并清空剩余队列）；单人保持旧节奏；`getBurstConfig`/`saveBurstConfig`/`getWelcomeStatus` API。`app.js` 自定义设置表格加「多人连进设置」；`lang.js` 三语 924→937；`plugin-behavior` 用假时钟+send 记录扩到 99/0。**更正**：名单/设置 UI 实际是 `__plgset_friend_welcome` 自定义表格，可用（旧式 panel 不用）；此前 469 的“名单编辑不可用”说法已修正。
 - 验证: 单人 4 句 0/6/12/18s；三人连进 queue 6 句 @0/6/10/13/17/20s（3s/片、1 轮、1s 间隔）；窗口外不加速仍排队；cutoff 12s 只发 `A1|A2|B1` 且 12s 停、Carol 不播；异常不锁死；设置夹取/非法模式回退；`i18n-check` 937 键；`frontend-boot`/`html-inline-check`/`plugin-check` 通过。23:15 重启：1.4.0 授权失效(预期) → `/api/plugins/approve` + `/enable` 成功 → approved/enabled=true，error=null；`getBurstConfig`=默认、`saveBurstConfig` 写入 config；`getRows` 仍 11 人；`getWelcomeStatus` 空闲。**真实浏览器 UI**：Edge headless 打开插件设置，读回默认 8/queue/3/1/1/20、11 行名单；改 7/cutoff/4/2/0/15 保存 → "连进设置已保存" & API 返回 7000/4000/2/0/cutoff/15000；再恢复默认成功。`smoke` 15/0（plugin-behavior 99/0、backend-flow 200/0/1、capture-host 26/0/1，VRChat 未运行窗口用例 SKIP）。VRChat 23:03 已退出，真实多人进房待下次运行验证。
-- 关联: DEV-NOTES 470；`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`
+- 关联: DEV-NOTES 470；`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`；代码提交 `a16a26a`
 
 ## 2026-12-18 收口（已修复）
 

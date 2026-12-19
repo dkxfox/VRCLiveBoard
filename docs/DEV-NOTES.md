@@ -1280,7 +1280,7 @@
 - 更正（2026-12-19 晚复核）: 之前误以为好友欢迎设置入口不可用。实际 `app.js` 有自定义 `__plgset_friend_welcome` 名单表格（插件卡「设置」可打开），旧式 `panel` 虽按 M-20260920-01 不支持，但**不影响名单编辑**；本轮 470 已在该 UI 上增加连进设置。此前最终答复中的"名单编辑面板不可用"说法有误，以此更正为准。
 - 验证: `run-gates.ps1 -AllowDirty` → **15 PASS / 0 FAIL**（GI18N 三语 924 键、GBOOT、GPLUG 通过，GNOTES 126 条到 469）；`smoke.ps1 -Port 19250 -Flow` → **SMOKE pass=15 fail=0**，`backend-flow` 200/0/1、`plugin-behavior` 77/0、`capture-host` 27/0；21:00 实机重启后 `/api/status`、`/api/ports/check`、`/api/health` 的 OSCQuery 结果见上；21:08–21:09 两个好友进房实机触发欢迎见上。
 
-## 470. 好友欢迎 v1.4.0: 多人连进自动加速 + 挨个排队 / 超时截止(2026-12-19)
+## 470. 好友欢迎 v1.4.0: 多人连进自动加速 + 挨个排队 / 超时截止(2026-12-19, 代码 `a16a26a`)
 - 用户需求: "如果短时间多个好友同时进入就改变轮训展示的频率和间隔时间，可以选择挨个排队展示还是超过多久后终止展示内容。"
 - 背景/旧行为: v1.3.4 用模块级 `busy`，第一位好友播报期间其他好友进房直接 `return` 丢弃；总时长=每好友 `lines × loops × eachMs`，多人同时进房时后面的完全没欢迎。
 - 设计（详见 `docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`）:
@@ -1301,7 +1301,7 @@
   - 实机(23:15 重启新版): 目录哈希变化后 `approved=false, enabled=false`(自动启用失败: 未获得用户授权) → 调 `/api/plugins/approve` + `/api/plugins/enable` 成功；`/api/plugins` 返回 `version=1.4.0, approved=true, enabled=true, error=null`，apiMethods 新增 `getBurstConfig/saveBurstConfig/getWelcomeStatus`；`getBurstConfig` 默认 `{8000,3000,1,1000,'queue',20000}`，`saveBurstConfig` 写回 config.json；`getRows` 仍返回原 11 人名单；`getWelcomeStatus` 为空闲。VRChat 在 23:03 已退出，故本轮没有真实多人进房事件可观察；v1.3.4 在 21:00–22:43 的 app.log 多次记录正常欢迎，v1.4.0 的多人逻辑由假时钟回归覆盖，待下次开游戏/好友连进实机观察。
   - 真实 UI 验证(Edge headless CDP 打开 http://127.0.0.1:19190 → 插件 → 好友欢迎「设置」): 自定义表格正常渲染 11 行名单 + 「多人连进设置」；初始读回 8/queue/3/1/1/20；改为 7/cutoff/4/2/0/15 点「保存连进设置」→ 显示"连进设置已保存"，`getBurstConfig` 返回 `{7000,4000,2,0,'cutoff',15000}`；再用 UI 恢复默认 → 返回 `{8000,3000,1,1000,'queue',20000}`。`smoke.ps1 -Port 19250 -Flow` → SMOKE 15/0，`backend-flow` 200/0/1、`plugin-behavior` 99/0、`capture-host` 26/0/1（VRChat 未运行，窗口用例 SKIP）。
 - 提醒: 插件目录哈希变化 → 发布后需重新授权一次(本机已由维护者重新授权)；若改插件文件，授权再次失效，需再次 `/api/plugins/approve`。
-- 关联: `docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`、ISSUES M-20261219-03、DEV-NOTES 469。
+- 关联: `docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`、ISSUES M-20261219-03、DEV-NOTES 469；代码提交 `a16a26a`。
 
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
