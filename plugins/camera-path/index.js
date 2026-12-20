@@ -233,6 +233,14 @@ module.exports = function (ctx) {
   let timer = null;
   let cueSyncTimer = null, cueSyncPlayTimer = null, cueSyncLast = '', cueSyncReady = false, cueSyncError = '';
   const state = { camera: null, note: '', oscQueryPort: 0, checked: false };
+  // 2026-12-20 性能修复:
+  //  - 之前相机离线时 camTimer 每秒 discoverOscQuery: 同步全读 3 份 VRChat 日志(3.3MB)+顺序探测 5 个端口;
+  //  - 现在日志解析结果按 (文件列表+mtime+size) 缓存, 且发现失败按 2s→4s→8s→16s→30s 退避;
+  //  - 已知端口连续 3 次请求失败才弃用(避免 VRChat 关闭后每秒白打旧端口/永不重新发现)。
+  let logPortCache = { key: '', port: 0 };
+  let discoverFails = 0, nextDiscoverAt = 0;
+  let camApplyGen = 0;
+  let lanEpoch = 0;   // dispose/lanStop 后让仍在 await 的旧 lanEnsure 自己关掉刚建好的 server
   // ---------- 局域网控制台(LAN console): 0.0.0.0 监听, 默认关闭, 可选口令 ----------
   let lanServer = null;
   const lanState = { listening: false, port: 0, ip: '', error: '' };
@@ -282,15 +290,21 @@ module.exports = function (ctx) {
     try {
       const dir = path.join(os.homedir(), 'AppData', 'LocalLow', 'VRChat', 'VRChat');
       const files = fs.readdirSync(dir).filter(function (f) { return /^output_log_.*\.txt$/.test(f); })
-        .map(function (f) { const full = path.join(dir, f); return { f: full, t: fs.statSync(full).mtimeMs }; })
+        .map(function (f) { const full = path.join(dir, f); const st = fs.statSync(full); return { f: full, t: st.mtimeMs, n: st.size }; })
         .sort(function (a, b) { return b.t - a.t; }).slice(0, 3);
+      if (!files.length) return 0;
+      const key = files.map(function (x) { return x.f + '|' + x.t + '|' + x.n; }).join(';');
+      if (logPortCache.key === key) return logPortCache.port;
+      let port = 0;
       for (const x of files) {
         const txt = fs.readFileSync(x.f, 'utf8');
         const m = /type OSCQuery on (\d+)/.exec(txt);
-        if (m) return Number(m[1]);
+        if (m) { port = Number(m[1]); break; }
         const m2 = /OSCQuery on (\d+)/.exec(txt);
-        if (m2) return Number(m2[1]);
+        if (m2) { port = Number(m2[1]); break; }
       }
+      logPortCache = { key: key, port: port };
+      return port;
     } catch (e) {}
     return 0;
   }
@@ -298,14 +312,18 @@ module.exports = function (ctx) {
     const explicit = Number(cfg.oscQueryPort) || 0;
     const candidates = [];
     if (explicit) candidates.push(explicit);
-    const fromLog = latestOscQueryPortFromLog();
-    if (fromLog) candidates.push(fromLog);
+    if (!explicit) {
+      const fromLog = latestOscQueryPortFromLog();
+      if (fromLog) candidates.push(fromLog);
+    }
     [54420, 9001, 55719, 61007, 62483].forEach(function (p) { if (candidates.indexOf(p) < 0) candidates.push(p); });
     for (const p of candidates) {
       const j = await httpGetJson(p, '/usercamera/Capture');
-      if (j && j.FULL_PATH) { state.camera = true; state.oscQueryPort = p; state.checked = true; state.note = 'OSCQuery 在 ' + p; return p; }
+      if (j && j.FULL_PATH) { state.camera = true; state.oscQueryPort = p; state.checked = true; state.note = 'OSCQuery 在 ' + p; discoverFails = 0; nextDiscoverAt = 0; return p; }
     }
     state.camera = false; state.checked = true; state.note = '未找到 OSCQuery(相机控制可能不可用)';
+    discoverFails = Math.min(discoverFails + 1, 6);
+    nextDiscoverAt = Date.now() + Math.min(30000, 2000 * Math.pow(2, Math.min(discoverFails - 1, 4)));
     return 0;
   }
 
@@ -316,10 +334,23 @@ module.exports = function (ctx) {
     if (camBusy) return camState;
     camBusy = true;
     try {
-      const p = state.oscQueryPort || await discoverOscQuery();
+      let p = state.oscQueryPort;
+      if (!p) {
+        if (!force && Date.now() < nextDiscoverAt) {
+          camState = { online: false, at: Date.now(), values: camState.values || {}, error: 'OSCQuery 不可用' };
+          return camState;
+        }
+        p = await discoverOscQuery();
+      }
       if (!p) { camState = { online: false, at: Date.now(), values: {}, error: 'OSCQuery 不可用' }; return camState; }
       const j = await httpGetJson(p, '/usercamera');
-      if (!j) { camState = { online: false, at: Date.now(), values: camState.values || {}, error: '读取 /usercamera 失败' }; return camState; }
+      if (!j) {
+        state._portFails = (state._portFails || 0) + 1;
+        if (state._portFails >= 3) { state.oscQueryPort = 0; state.checked = false; nextDiscoverAt = Date.now() + 3000; state._portFails = 0; }
+        camState = { online: false, at: Date.now(), values: camState.values || {}, error: '读取 /usercamera 失败' };
+        return camState;
+      }
+      state._portFails = 0;
       const values = {};
       (function walk(node, prefix) {
         const c = (node && node.CONTENTS) || {};
@@ -582,6 +613,7 @@ module.exports = function (ctx) {
     return { enabled: c.enabled, listening: !!lanState.listening, port: lanState.port || c.port, ip: lanState.ip || lanIp(), ips: lanIps(), tokenRequired: !!c.token, url: url, error: lanState.error || '' };
   }
   function lanStop() {
+    lanEpoch++;
     if (lanServer) { try { lanServer.close(); } catch (e) {} lanServer = null; }
     lanState.listening = false; lanState.port = 0; lanState.ip = ''; lanState.error = '';
   }
@@ -699,6 +731,7 @@ module.exports = function (ctx) {
     if (!c.enabled) { lanStop(); return lanStatusInfo(); }
     if (lanServer && lanState.listening && (c.port === 0 || lanState.port === c.port)) return lanStatusInfo();
     lanStop();
+    const ep = lanEpoch;
     return await new Promise(function (resolve) {
       const srv = http.createServer(function (req, res) {
         lanHandleRequest(req, res).catch(function (e) { lanJson(res, 500, { ok: false, error: String(e.message || e) }); });
@@ -710,6 +743,7 @@ module.exports = function (ctx) {
       });
       try {
         srv.listen(c.port, '0.0.0.0', function () {
+          if (ep !== lanEpoch) { try { srv.close(); } catch (e) {} resolve(lanStatusInfo()); return; }   // 启动期间已被停用/换代, 不接管
           lanServer = srv;
           lanState.listening = true;
           lanState.port = srv.address().port;
@@ -724,17 +758,24 @@ module.exports = function (ctx) {
 
   return {
     apply: async function () {
+      const gen = ++camApplyGen;
       cleanupTemps(pathsDir(), null);
       await discoverOscQuery();
+      if (gen !== camApplyGen) return { ok: false, error: 'cancelled' };
       try { await refreshCameraState(); } catch (e) {}
+      if (gen !== camApplyGen) return { ok: false, error: 'cancelled' };
       if (camTimer) { clearInterval(camTimer); camTimer = null; }
       camTimer = setInterval(function () { refreshCameraState().catch(function () {}); }, 1000);
       try { await lanEnsure(); } catch (e) { log('warn', '[camera-path] LAN 控制台启动异常: ' + (e && e.message)); }
+      // 已禁用或被新一次 apply 取代: 直接退出, 不要清共享资源(可能已属于新 apply);
+      // dispose 会清 camTimer 并通过 lanEpoch 让上面 await 中的 lanEnsure 自清, 不会漏 server。
+      if (gen !== camApplyGen) return { ok: false, error: 'cancelled' };
       const list = scanPresets(pathsDir());
       log('info', '[camera-path] v' + VERSION + ' 已启用; ' + (list.ok ? list.presets.length : 0) + ' 个预设; 相机状态=' + (camState.online ? '在线' : '离线') + '; LAN=' + (lanState.listening ? lanStatusInfo().url : 'off'));
       return { ok: true, note: state.note, presets: list.ok ? list.presets.length : 0, lan: lanStatusInfo() };
     },
     dispose: async function () {
+      camApplyGen++;
       try { stopCueSyncLoop(); } catch (e) {}
       try { if (camTimer) { clearInterval(camTimer); camTimer = null; } } catch (e) {}
       try { lanStopSafe(); } catch (e) {}
@@ -795,7 +836,7 @@ module.exports = function (ctx) {
         const dolly = await readDollyState(p);
         return { ok: !!p, oscQueryPort: p, dollyEndpoints: !!(dolly && dolly.play !== null), note: state.note };
       },
-      cameraState: async function () { if (!camState.at || Date.now() - camState.at > 2000) { try { await refreshCameraState(); } catch (e) {} } return cameraPayload(); },
+      cameraState: async function () { if (!camState.at || Date.now() - camState.at > 2000 || !state.oscQueryPort) { try { await refreshCameraState(true); } catch (e) {} } return cameraPayload(); },
       cameraSet: async function (args) { return await setCameraParam(args || {}); },
       _camDefs: { params: CAM_PARAMS, toggles: CAM_TOGGLES, modes: CAM_MODES },
       lanStatus: async function () { return lanStatusInfo(); },

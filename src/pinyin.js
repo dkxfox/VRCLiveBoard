@@ -43,7 +43,15 @@ class PinyinIME {
     this.byDigits = null;           // 九键(T9)索引: '6426' -> [{w,f}] (F-20260929-04)
     this.digitKeys = null;
   }
-  // 预热(异步, 由 main.js 启动时调用, 失败不影响旧的查表能力)
+  // 预热(失败不影响旧的查表能力)。2026-12-20: 不再在 main 启动时调用 —— 整句引擎的 HMM/DAG 虽用 await import 加载,
+  // 但随后 readFileSync + JSON.parse 约 30MB 会同步阻塞主进程 9–13 秒(启动日志实测), 且不用键盘的用户白付 68MB 内存。
+  // 改为首次 /api/pinyin 请求时 kickWarmup() 后台触发: 首次立即用查表兜底, 就绪后自动走整句引擎。
+  kickWarmup() {
+    if (!this.sentenceEnabled || this.engineReady || this._warming) return;
+    this._warming = true;
+    const self = this;
+    this.warmup().catch(function () {}).then(function () { self._warming = false; });
+  }
   async warmup() {
     if (!this.sentenceEnabled || this.engineReady) return false;
     try {

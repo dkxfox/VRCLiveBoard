@@ -40,9 +40,9 @@ async function main() {
   config.plugins = config.plugins || {};
   config.plugins.security = Object.assign({ networkPolicy: 'whitelist', processPolicy: 'consent', fsWritePolicy: 'sandbox', fsReadPolicy: 'self', aiPolicy: 'allow' }, config.plugins.security || {});
 
-  // 播放期性能取证(M-20260927-07): 启动即自动记录 120 秒(事件循环延迟 + 各进程 CPU + 视频响应时序),
-  // 页面端 <video> 的卡顿/掉帧证据会 POST 回来 —— 重启一次、让彩蛋播一遍, 再开 /api/diag/perf 就能拿到同一时轴的三方证据。
-  try { require('./diagperf').arm(300); } catch (e) { logger.warn('性能取证启动失败(不影响运行): ' + e.message); }
+  // 播放期性能取证(M-20260927-07)改为**只在真正播放特殊视频时**由页面 POST /api/diag/perf {arm:300} 开启
+  // (splash.js / app.js playSpecialVideo): 启动不再自动 arm 300 秒常驻每秒采样/落盘, 平时不播彩蛋就不用付这份后台开销;
+  // 手动取证仍可随时 POST {arm:300}。
 
   const osc = new OscSender(config.osc);
   await osc.open();
@@ -119,8 +119,7 @@ async function main() {
   // 内置输入法引擎(F-20260925-02 P2-a): 拼音串 -> 候选词; 词库懒加载(首次调用才读 1.4MB 词表)
   const { PinyinIME } = require('./pinyin');
   const ime = new PinyinIME({ logger: logger, projectDir: projectDir, sentence: !(config.pinyin && config.pinyin.sentence === false) });   // 注意是 projectDir(工程根), 不是 __dirname(src/)
-  // 整句引擎预热(F-20260929-03 切片 1): 异步加载概率表, 失败只降级(旧的查表能力不受影响), 不阻塞启动
-  ime.warmup().catch(function () {});
+  // 整句引擎(2026-12-20): 不在启动时预热 — 30MB 词表 JSON.parse 实测同步阻塞主进程 9–13 秒; 首次 /api/pinyin 调用时再 kickWarmup()。
   const { ActionSender } = require('./actions');
   const actions = new ActionSender({ logger: logger, osc: osc, config: config.actions });
   // 动作播放(F-20260929-01 路线 B): VMD -> 11 个追踪点 -> 60Hz OSC 给 VMT(SteamVR 虚拟追踪器)。
@@ -199,7 +198,7 @@ async function main() {
 
   // 插件系统(乐高扩展)
   const pluginManager = new PluginManager({ root: pluginsDir, composer: composer, logger: logger, approvals: config.pluginApprovals || {}, security: function () { return config.plugins.security; }, aiConfig: function () { return config.ocrtl; } });
-  pluginManager.scan();
+  // Constructor 已经 scan() 过一次; 之前这里又调一次 → 9 个插件全目录哈希重复 400–760ms(2026-12-20 性能修复)。
   for (const e of pluginManager.entries) {
     if (config.plugins && config.plugins[e.id]) e.settings = config.plugins[e.id];
   }

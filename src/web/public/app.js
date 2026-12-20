@@ -349,7 +349,8 @@ function renderSrcTable(force){var tb=$('srcRows');if(!tb)return;
   if(!force&&ae&&tb.contains&&tb.contains(ae))return;               // 正在表格里编辑: 等这一次过去, 下次轮询再更新
   tb._sig=sig;tb.innerHTML='';(window._srcs||[]).forEach(function(x){var rowEl=document.createElement('tr');var td1=document.createElement('td');srcTok(td1,x);var td2=document.createElement('td');td2.textContent=tr(NM(x.id));var td3=document.createElement('td');var sm=(x.id==='media'&&x.helperRunning!==undefined)?(' · '+(x.helperRunning?tr('smtcRun'):tr('smtcDown'))):'';td3.textContent=tr(DSC(x.id))+sm+(x.lastError?(' · '+String(x.lastError).slice(0,60)):'');var td4=document.createElement('td');var pi=document.createElement('input');pi.type='number';pi.value=x.priority;pi.style.width='62px';pi.onchange=async function(){try{await fetch('/api/sources',{method:'POST',body:JSON.stringify({id:x.id,priority:Number(pi.value)||0})});}catch(e){apiFail('sec-sources',e);}pollStatus();};td4.appendChild(pi);rowEl.appendChild(td1);rowEl.appendChild(td2);rowEl.appendChild(td3);rowEl.appendChild(td4);tb.appendChild(rowEl);});}
 function setDot(id,cls){var e=$(id);if(e)e.className='dot '+(cls||'');}
-async function pollStatus(){var s=null;try{
+var _statusBusy=false;
+async function pollStatus(){if(_statusBusy||document.hidden)return;_statusBusy=true;try{var s=null;try{
   s=await (await fetch('/api/status')).json();var v=s.vrc||{};window._vrcInfo=v;
   window._vrcRunning=!!(v.running&&v.oscEnabled);window._srcs=s.sources||[];renderSrcTable();try{applyAnim();}catch(e){} // 运行状态变了要重判"游戏时自动停用动效"(M-20260911-18)
   document.querySelectorAll('.sw[data-src]').forEach(function(sw){var src=window._srcs.find(function(x){return x.id===sw.dataset.src;});if(src)sw.classList.toggle('on',!!src.enabled);});
@@ -366,7 +367,7 @@ async function pollStatus(){var s=null;try{
   var cm=$('curMeta');if(cm){var cc=s.current||{};cm.textContent=cc.sourceId?(tr('curFrom')+tr(NM(cc.sourceId))+(cc.priority!=null?(tr('curPrio')+cc.priority):'')+(cc.ttlUntil?(tr('curLeft')+Math.max(0,Math.round((cc.ttlUntil-Date.now())/1000))+tr('curLeftS')):'')):'';}
   var oc=s.ocrState;if(oc&&oc.phase==='countdown'&&oc.countdown>0)shotHint(tr('ocrRunning')+' '+oc.countdown,true);
   try{var pp=await (await fetch('/api/ports')).json();var w=pp.web||{};var cu=$('consoleUrl');if(cu)cu.textContent='http://'+(w.host||'127.0.0.1')+':'+(w.actual||w.port||'');var pi2=$('portsInfo');if(pi2)pi2.textContent=(tr('portsWeb')||'Web')+' '+(w.actual||w.port||'-')+' · '+(tr('portsOsc')||'OSC')+' '+(((pp.osc||{}).port)||'-');}catch(e2){apiFail('#consoleUrl',e2);}
-}
+}finally{_statusBusy=false;}}
 document.querySelectorAll('.sw[data-src]').forEach(function(sw){sw.addEventListener('click',async function(){sw.classList.toggle('on');try{await fetch('/api/sources',{method:'POST',body:JSON.stringify({id:sw.dataset.src,enabled:sw.classList.contains('on')})});}catch(e){apiFail('#udpText',e);}pollStatus();});});
 if($('diagBtn'))$('diagBtn').onclick=async function(){var out=$('diagOut'),cp=$('diagCopy');if(out){out.style.display='block';out.textContent='…';}try{var j=await (await fetch('/api/diagnose')).json();if(out)out.textContent=JSON.stringify(j,null,2);if(cp)cp.style.display='inline-block';}catch(e){if(out)out.textContent=tr('diagFail')+e.message;}};
 if($('healthRefresh'))$('healthRefresh').onclick=pollStatus;
@@ -477,6 +478,8 @@ function starryBoot(){
   setTimeout(function(){ov.remove();},6300);
 }
 function playSpecialVideo(sv){
+  // 2026-12-20: 性能取证只在真的要播特殊视频时开启(原 main.js 每次启动自动 arm 300 秒常驻采样/落盘; 改为按需)。
+  try{fetch('/api/diag/perf',{method:'POST',body:JSON.stringify({arm:300})}).catch(function(){});}catch(e){}
   // 上限与卡播守卫(M-20260911-53): 与桌面壳启动画面同一口径(服务端 /api/efx/boot 的 maxMs), 原来是硬编码 120s
   var maxMs=(sv&&typeof sv.maxMs==='number')?sv.maxMs:0;
   var vurl='/api/special/video'+(sv&&sv.video?('?file='+encodeURIComponent(sv.video)):'');
@@ -490,22 +493,25 @@ function playSpecialVideo(sv){
   // 现在每 10 秒覆盖上报一次, 跳过/播完再补一次, 服务端保留最后一份。附带解码/丢帧/缓冲区: 区分"数据没到"与"解码跟不上"。
   function pVid(v){ return {dec:(v&&v.webkitDecodedFrameCount)||0,drop:(v&&v.webkitDroppedFrameCount)||0,buf:(v&&v.buffered&&v.buffered.length)?Math.round(v.buffered.end(v.buffered.length-1)*1000)/1000:0}; }
   function pSend(v){ if(Date.now()-probe.lastPost<3000)return; probe.lastPost=Date.now(); probe.durMs=Date.now()-probe.t0; probe.final=pVid(v); try{fetch('/api/diag/perf',{method:'POST',body:JSON.stringify({video:probe})}).catch(function(){});}catch(e){} }
-  var skipped=false; var skip=function(){if(skipped)return;skipped=true;probe.lastPost=0;pSend(v);ov.remove();};
+  // 2026-12-20 性能修复: 原来的 10 秒上报 setInterval 没有保存/清理, 播完/跳过后仍会永久每 10 秒 POST 全量快照,
+  // 每播一次多一个 interval 且闭包保留整个视频/probe。现在 skip/ended/error/maxMs 都会清掉它, 并释放视频。
+  var skipped=false, probeTimer=0, maxTimer=0, stallTimer=0;
+  var skip=function(){if(skipped)return;skipped=true;try{if(probeTimer){clearInterval(probeTimer);probeTimer=0;}if(maxTimer){clearTimeout(maxTimer);maxTimer=0;}if(stallTimer){clearTimeout(stallTimer);stallTimer=0;}}catch(e){}probe.lastPost=0;pSend(v);try{if(v&&v.pause)v.pause();}catch(e){}ov.remove();};
   ov.addEventListener('click',skip);
   var v=ov.querySelector('video');
   if(v&&sv&&sv.mute)v.muted=true;   // 静音播放(排障开关 efx.videoMute: 用于区分"音频时钟卡住"与"解码跟不上")
   if(v){
     ['waiting','stalled','playing','suspend','error','ended','seeking','seeked'].forEach(function(n){
-      v.addEventListener(n,function(){ var o=pVid(v); probe.events.push({at:Date.now()-probe.t0,name:n,ct:Math.round((v.currentTime||0)*1000)/1000,rs:v.readyState,dec:o.dec,drop:o.drop,buf:o.buf}); });
+      v.addEventListener(n,function(){ if(probe.events.length>=80)return; var o=pVid(v); probe.events.push({at:Date.now()-probe.t0,name:n,ct:Math.round((v.currentTime||0)*1000)/1000,rs:v.readyState,dec:o.dec,drop:o.drop,buf:o.buf}); });
     });
-    (function loop(ts){ if(skipped)return; probe.frames++; if(probe.last){var dd=ts-probe.last; if(dd>=60) probe.longFrames.push({at:Math.round(ts-probe.t0),ms:Math.round(dd)});} probe.last=ts; requestAnimationFrame(loop); })(performance.now());
-    setInterval(function(){ pSend(v); },10000);   // 每 10 秒覆盖上报一次全量快照(播放中随时可读)
+    (function loop(ts){ if(skipped)return; probe.frames++; if(probe.last){var dd=ts-probe.last; if(dd>=60&&probe.longFrames.length<120) probe.longFrames.push({at:Math.round(ts-probe.t0),ms:Math.round(dd)});} probe.last=ts; requestAnimationFrame(loop); })(performance.now());
+    probeTimer=setInterval(function(){ pSend(v); },10000);   // 每 10 秒覆盖上报一次全量快照(播放中随时可读; 结束即清)
   }
   // 可观测性(2026-09-27, M-20260927-06): 以前"彩蛋不播"没有任何痕迹 —— 出错/卡播都只静默收尾。
   // 现在走既有的失败上报出口(apiFail -> 控制台提示 + 服务端日志), 消息保持 ASCII 以免触发硬编码中文门禁。
   if(v){v.addEventListener('ended',skip);v.addEventListener('error',function(){if(!skipped){try{apiFail('efx-video','video error code='+((v.error&&v.error.code)||'?'));}catch(e){}skip();}});}
-  if(maxMs>0)setTimeout(skip,maxMs);
-  setTimeout(function(){if(v&&!v.videoWidth&&v.readyState<2){try{apiFail('efx-video-stall','no playback within 8s (readyState='+(v.readyState)+')');}catch(e){}skip();}},8000);
+  if(maxMs>0)maxTimer=setTimeout(skip,maxMs);
+  stallTimer=setTimeout(function(){if(v&&!v.videoWidth&&v.readyState<2){try{apiFail('efx-video-stall','no playback within 8s (readyState='+(v.readyState)+')');}catch(e){}skip();}},8000);
 }
 function simpleBoot(c1,c2,greet,deco,title,tag){
   var ov=document.createElement('div');ov.style.cssText='position:fixed;inset:0;z-index:9998;pointer-events:none;background:radial-gradient(110% 110% at 50% 32%, '+c1+'40 0%, #0b0e13 72%);display:flex;align-items:center;justify-content:center;transition:opacity .55s';
@@ -686,6 +692,8 @@ capInfoShow();
 // init
 
 pollStatus();setInterval(pollStatus,5000);
+// 2026-12-20 性能: 状态轮询加 in-flight 防重入 + 窗口隐藏时跳过; 重新显示时立即刷新一次(不用等下一个 5 秒)。
+if(document.addEventListener)document.addEventListener('visibilitychange',function(){if(!document.hidden)pollStatus();});
 loadPages();loadPlugins();renderEnv();loadTrans();loadLogs();
 // ===== 插件市场(1.4.0 MVP, M-20260911-51): 目录 / 分级标记 / 安装(sha256) / 更新提示 / 吊销 =====
 // 设计口径: 列表来自 /api/market(服务端已做白名单与哈希校验), 前端只负责呈现与点按钮; 安装仍会触发既有的红窗授权

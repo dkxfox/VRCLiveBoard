@@ -191,6 +191,10 @@ function start() {
 }
 function stop() {
   if (watcher) { clearInterval(watcher); watcher = null; }
+  lastLog = null;   // 下次有人订阅时按"新日志"重新快照, 不补发停用期间漏掉的事件
+}
+function hasListeners() {
+  try { return bus.eventNames().some(function (n) { return bus.listenerCount(n) > 0; }); } catch (e) { return false; }
 }
 // 诊断用(2026-12-19): 好友欢迎完全依赖 player.joined；若 VRChat Logging=Errors Only,
 // 日志里没有 Debug/Info/[Behaviour] 行，事件永远不会产生，界面须明确提示用户改 Logging=Full。
@@ -208,8 +212,10 @@ function getDiagnostics() {
 module.exports = {
   start, stop,
   getDiagnostics: getDiagnostics,
-  on: function (e, fn) { bus.on(e, fn); },
-  off: function (e, fn) { bus.off(e, fn); },
+  // 2026-12-20 性能: 之前 manager.scan() 无条件 start(), 没有插件订阅也每 1.5 秒 stat 全部 VRChat 日志。
+  // 改成引用计数式启动: 第一个监听者订阅才 start, 最后一个退订就 stop()。
+  on: function (e, fn) { bus.on(e, fn); start(); },
+  off: function (e, fn) { bus.off(e, fn); if (!hasListeners()) stop(); },
   isSnapshotJoin: isSnapshotJoin, SNAPSHOT_MS: SNAPSHOT_MS,
   __parseLineForTest: parseLine,
   __resetSnapshotForTest: function () { ownUserId = null; pendingJoins = []; awaitingSelf = false; seen = new Set(); roomEntryAt = 0; },

@@ -6,7 +6,7 @@ const { setAutostart, isEnabled } = require('../autostart');
 const { diagnose } = require('../diagnose');
 const { runOnce: runOcrTranslate, getLtStatus, listVisionModels, testVisionConnection } = require('../ocrtranslate');
 const { installPortablePython, existsPython, pyExe } = require('../portablepy');
-const { resolvePython } = require('../pyhelper');
+const { resolvePythonAsync } = require('../pyhelper');
 const { checkUpdate, compareVersions, fetchReleaseInfo } = require('../versioncheck');
 const updateinfo = require('../updateinfo');
 const { execFile, execFileSync, spawn } = require('child_process');
@@ -60,7 +60,12 @@ function effPluginSec() {
       });
     });
   }
-  function pidNames() {
+  // 进程名缓存(2026-12-20 性能修复): 全量 tasklist 实测约 600ms, 而旧 portCheck 每 5 秒要跑两次全量 tasklist
+  // + 两次 netstat (UDP9000 占用时更多), 页面状态栏一刷新就白烧半秒以上。
+  // 现在 netstat 每次只跑一次; 名称只有缓存里出现"未知 PID"(通常是 VRChat 刚启动)才刷新一次, 缓存 120 秒。
+  let procNameCache = { at: 0, map: {} };
+  const PROC_NAME_TTL_MS = 120000;
+  function pidNamesForce() {
     return new Promise(function (resolve) {
       const map = {};
       execFile('tasklist', ['/FO', 'CSV', '/NH'], { encoding: 'utf8', windowsHide: true, timeout: 8000 }, function (err, raw) {
@@ -75,44 +80,56 @@ function effPluginSec() {
       });
     });
   }
-  async function udpProbe(port) {
-    // 2026-09-03 修正(M-20260903-02): bind 探测在 Windows 上不可靠 —— Node UDP 默认 SO_REUSEADDR,
-    // VRChat 已持 0.0.0.0:9000 时我们对 127.0.0.1:9000 的 bind 仍会成功 → 永远报"空闲"。
-    // 改为查 netstat UDP 端点表: 有进程持续绑定该端口才算占用。
-    try {
-      const rows = await netstatTable();
-      const hit = rows.find(function (r) { return r.proto === 'UDP' && new RegExp(':' + port + '$').test(r.local); });
-      return { occupied: !!hit };
-    } catch (e) { return { occupied: null, note: String(e.message) }; }
+  async function getPidNames(force) {
+    if (!force && Date.now() - procNameCache.at < PROC_NAME_TTL_MS) return procNameCache.map;
+    const map = await pidNamesForce();
+    procNameCache = { at: Date.now(), map: map };
+    return map;
   }
-  async function portCheck() {
+  // 结果缓存 + in-flight 合并: 页面 5 秒轮询、/api/health、/api/diagnose 共用同一份快照; 8 秒 TTL 让 5 秒轮询
+  // 至少有一半直接命中(实际重活变成约 10 秒一次), 也避免并发请求同时起 netstat/tasklist。
+  let portCheckCache = { at: 0, value: null, inflight: null };
+  const PORT_CHECK_TTL_MS = 8000;
+  function portCheck(opts) {
+    const force = !!(opts && opts.force);
+    if (!force && portCheckCache.value && Date.now() - portCheckCache.at < PORT_CHECK_TTL_MS) return Promise.resolve(portCheckCache.value);
+    if (portCheckCache.inflight) return portCheckCache.inflight;
+    const p = doPortCheck().then(function (v) {
+      portCheckCache = { at: Date.now(), value: v, inflight: null };
+      return v;
+    }, function (e) {
+      portCheckCache.inflight = null;
+      throw e;
+    });
+    portCheckCache.inflight = p;
+    return p;
+  }
+  async function doPortCheck() {
     const out = { udp9000: null, tcpAround: [], vrc: null };
-    out.udp9000 = await udpProbe(9000);
-    if (out.udp9000 && out.udp9000.occupied) {
+    let rows = [];
+    try { rows = await netstatTable(); }
+    catch (e) { out.udp9000 = { occupied: null, note: String(e.message) }; noteFail('portCheck', e); }
+    if (!out.udp9000) out.udp9000 = { occupied: false };
+    if (rows.length) {
       try {
-        const rows = await netstatTable();
-        const hit = rows.find(function (r) { return r.proto === 'UDP' && /:9000$/.test(r.local); });
-        if (hit) {
-          const names = await pidNames();
-          out.udp9000.pid = hit.pid;
-          out.udp9000.name = names[hit.pid] || ('PID ' + hit.pid);
-        }
-      } catch(e){noteFail('portCheck',e);}
-    }
-    try {
-      const both = await Promise.all([netstatTable(), pidNames()]); // 并行: 两次进程调用不再串行等待
-      const rows = both[0];
-      const names = both[1];
-      for (const r of rows) {
-        if (r.proto === 'TCP' && r.state === 'LISTENING') {
+        const udp = rows.find(function (r) { return r.proto === 'UDP' && /:9000$/.test(r.local); });
+        if (udp) out.udp9000 = { occupied: true, pid: udp.pid, name: 'PID ' + udp.pid };
+        else out.udp9000 = { occupied: false };
+        for (const r of rows) {
+          if (r.proto !== 'TCP' || r.state !== 'LISTENING') continue;
           const m = /:(\d+)$/.exec(r.local);
-          if (m) {
-            const p = Number(m[1]);
-            if (p >= 19180 && p <= 19230) out.tcpAround.push({ port: p, addr: r.local, pid: r.pid, name: names[r.pid] || ('PID ' + r.pid) });
-          }
+          if (!m) continue;
+          const p = Number(m[1]);
+          if (p >= 19180 && p <= 19230) out.tcpAround.push({ port: p, addr: r.local, pid: r.pid, name: 'PID ' + r.pid });
         }
-      }
-    } catch(e){noteFail('端口体检',e);}
+        const needed = out.tcpAround.map(function (x) { return x.pid; });
+        if (udp) needed.push(udp.pid);
+        let names = needed.length ? await getPidNames(false) : {};
+        if (needed.some(function (pid) { return !names[pid]; })) names = await getPidNames(true);
+        if (udp && out.udp9000) out.udp9000.name = names[udp.pid] || ('PID ' + udp.pid);
+        out.tcpAround.forEach(function (x) { x.name = names[x.pid] || ('PID ' + x.pid); });
+      } catch (e) { noteFail('端口体检', e); }
+    }
     try {
       const vrc = await require('../vrcstatus').refreshVrcStatus();
       out.vrc = { running: !!vrc.running, oscEnabled: vrc.oscEnabled === null || vrc.oscEnabled === undefined ? null : !!vrc.oscEnabled, oscPort: vrc.oscPort || null, oscqueryPort: vrc.oscqueryPort || null, logFull: vrc.logFull, source: vrc.source || 'none' };
@@ -509,10 +526,16 @@ function effPluginSec() {
         if (!entry || !entry.plugin || !entry.plugin.api || typeof entry.plugin.api[o.method] !== 'function') {
           return json(res, 400, { ok: false, error: '该插件不支持此操作' });
         }
+        // 只读 API(status/getRows/cameraState 等)之前也会 persist(): 相机控制台每 1–2 秒轮询就同步重写 23KB config。
+        // 2026-12-20 性能修复: 对比调用前后的设置快照, 只有真的改了配置才落盘。
+        let beforeSettings = '';
+        try { beforeSettings = JSON.stringify(entry.settings || {}); } catch (e) {}
         Promise.resolve(entry.plugin.api[o.method](o.args || {})).then(function (r) {
+          let afterSettings = '';
+          try { afterSettings = JSON.stringify(entry.settings || {}); } catch (e) {}
           rootConfig.plugins = rootConfig.plugins || {};
           rootConfig.plugins[o.id] = entry.settings;
-          persist();
+          if (afterSettings !== beforeSettings) persist();
           json(res, 200, r);
         }).catch(function (e) { json(res, 400, { ok: false, error: String(e.message) }); });
       } catch (e) { return json(res, 400, { ok: false, error: String(e.message) }); }
@@ -898,17 +921,27 @@ function effPluginSec() {
     });
   });
   on('GET', '/api/env', function (req, res, url) {
-    let systemPy = { found: false, version: null };
-    try { systemPy = { found: true, version: String(execFileSync('python', ['-V'], { timeout: 15000, windowsHide: true, encoding: 'utf8' })).trim() }; } catch(e){noteFail('/api/env',e);}
-    const pyCmd = resolvePython(projectRoot);
-    return json(res, 200, {
-      node: { ok: true, version: process.version },
-      systemPython: systemPy,
-      portablePython: existsPython(projectRoot),
-      media: { ok: !!pyCmd, pythonCmd: pyCmd },
-      livetranslate: getLtStatus(rootConfig.ocrtl || {}),
-      install: envState
+    // 2026-12-20 性能修复: 原实现同步 execFileSync('python',['-V']) + resolvePython() 探测便携 Python(冷时数秒~20秒),
+    // 页面加载时直接把整个事件循环卡住。改为异步探测/共享缓存, 页面先到先渲染, 环境卡稍后补上。
+    const sysPy = new Promise(function (resolve) {
+      try {
+        execFile('python', ['-V'], { timeout: 15000, windowsHide: true, encoding: 'utf8' }, function (err, stdout, stderr) {
+          if (err) resolve({ found: false, version: null });
+          else resolve({ found: true, version: String(stdout || stderr || '').trim() });
+        });
+      } catch (e) { resolve({ found: false, version: null }); }
     });
+    return Promise.all([sysPy, resolvePythonAsync(projectRoot).catch(function () { return null; })]).then(function (vals) {
+      const systemPy = vals[0], pyCmd = vals[1];
+      return json(res, 200, {
+        node: { ok: true, version: process.version },
+        systemPython: systemPy,
+        portablePython: existsPython(projectRoot),
+        media: { ok: !!pyCmd, pythonCmd: pyCmd },
+        livetranslate: getLtStatus(rootConfig.ocrtl || {}),
+        install: envState
+      });
+    }).catch(function (e) { return json(res, 500, { ok: false, error: String(e.message) }); });
   });
   on('POST', '/api/env/install-python', function (req, res, url) {
     if (envState.running) return json(res, 409, { ok: false, error: '正在安装中' });
@@ -1013,14 +1046,21 @@ function effPluginSec() {
       const ct = path.extname(f).toLowerCase() === '.webm' ? 'video/webm' : 'video/mp4';
       // 响应完成计时(M-20260927-07): 排查要看"服务端这一次视频响应有没有卡"(与页面端 waiting/stalled 对照)
       // 投递曲线(M-20260927-07): 每 200ms 记一次 socket 已写字节数 —— "数据是持续流还是中途断供"只有这条曲线说得清
+      let iv = null;
       try {
         const t0 = Date.now(); const marks = [];
-        const iv = setInterval(function () { try { marks.push({ ms: Date.now() - t0, bw: res.socket ? res.socket.bytesWritten : 0 }); if (marks.length > 400) marks.shift(); } catch (e) {} }, 200);
+        iv = setInterval(function () { try { marks.push({ ms: Date.now() - t0, bw: res.socket ? res.socket.bytesWritten : 0 }); if (marks.length > 400) marks.shift(); } catch (e) {} }, 200);
         res.on('finish', function () { try { clearInterval(iv); require('../diagperf').videoMark({ t0: t0, at: t0, ms: Date.now() - t0, ranged: ranged, bytes: (ranged ? (end - start + 1) : total), status: res.statusCode, marks: marks }); } catch (e) {} });
         res.on('close', function () { try { clearInterval(iv); } catch (e) {} });
       } catch (e) {}
-      if (ranged) { res.writeHead(206, { 'Content-Range': 'bytes ' + start + '-' + end + '/' + total, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Content-Type': ct }); fs.createReadStream(f, { start: start, end: end }).pipe(res); }
-      else { res.writeHead(200, { 'Content-Length': total, 'Content-Type': ct, 'Accept-Ranges': 'bytes' }); fs.createReadStream(f).pipe(res); }
+      if (ranged) res.writeHead(206, { 'Content-Range': 'bytes ' + start + '-' + end + '/' + total, 'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Content-Type': ct });
+      else res.writeHead(200, { 'Content-Length': total, 'Content-Type': ct, 'Accept-Ranges': 'bytes' });
+      // 2026-12-20 资源释放: 原 .pipe(res) 在客户端拖动进度条/中途断开时不销毁读流, 文件 fd 可能留到 GC;
+      // 用 pipeline: 任一端出错/关闭都会同时销毁文件流与响应, 回调里再兜底清 200ms 采样定时器。
+      let rs = null;
+      try { rs = ranged ? fs.createReadStream(f, { start: start, end: end }) : fs.createReadStream(f); }
+      catch (e) { if (iv) { try { clearInterval(iv); } catch (x) {} } try { res.destroy(); } catch (x) {} return; }
+      require('stream').pipeline(rs, res, function () { if (iv) { try { clearInterval(iv); } catch (e) {} iv = null; } });
     });
   });
   on('GET', '/api/icon', function (req, res, url) {
@@ -1387,6 +1427,7 @@ function effPluginSec() {
   // 零级: 只本机; 覆盖层键盘与网页都调它, 候选排序统一在这里, 不依赖系统输入法。
   on('GET', '/api/pinyin', function (req, res, url) {
     if (!ime) return json(res, 200, { ok: false, error: '输入法引擎不可用(非标准启动)' });
+    if (typeof ime.kickWarmup === 'function') ime.kickWarmup();   // 首次输入才加载整句引擎(不再阻塞启动)
     try {
       const keys = url.searchParams.get('keys') || '';
       const n = Number(url.searchParams.get('n') || 7);
@@ -1403,6 +1444,7 @@ function effPluginSec() {
   on('POST', '/api/pinyin/learn', function (req, res, url) {
     return readBody(req, function (body) {
       if (!ime) return json(res, 200, { ok: false, error: '输入法引擎不可用(非标准启动)' });
+      if (typeof ime.kickWarmup === 'function') ime.kickWarmup();
       try {
         const o = JSON.parse(body || '{}');
         const r = ime.learn(o.word);
@@ -1478,7 +1520,7 @@ function effPluginSec() {
     return json(res, 200, Object.assign({ ok: true }, actionSender.resetAll('接口调用')));
   });
   on('GET', '/api/diagnose', function (req, res, url) {
-    return diagnose({ config: rootConfig, composer: composer }).then(function (r) { return portCheck().then(function (pc) { r.ports = pc; r.gpu = shellGpuStatus(); r.hwAccel = { mode: hwAccelMode(), active: (process.env.VRCB_HW_MODE || 'unknown(非桌面壳)') }; json(res, 200, r); }); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message) }); });
+    return diagnose({ config: rootConfig, composer: composer }).then(function (r) { return portCheck({ force: true }).then(function (pc) { r.ports = pc; r.gpu = shellGpuStatus(); r.hwAccel = { mode: hwAccelMode(), active: (process.env.VRCB_HW_MODE || 'unknown(非桌面壳)') }; json(res, 200, r); }); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message) }); });
   });
   on('POST', '/api/autostart', function (req, res, url) {
     return readBody(req, function (body) {
@@ -1497,10 +1539,11 @@ function effPluginSec() {
         const o = JSON.parse(body || '{}');
         const src = composer.sources.find(function (s) { return s.id === o.id; });
         if (!src) return json(res, 404, { ok: false, error: '未知数据源: ' + o.id });
-        if (o.enabled !== undefined) {
-          src.enabled = !!o.enabled;
-          if (rootConfig.sources[src.id]) rootConfig.sources[src.id].enabled = !!o.enabled;
-        }
+if (o.enabled !== undefined) {
+src.enabled = !!o.enabled;
+if (typeof src.setEnabled === 'function') src.setEnabled(!!o.enabled);   // 媒体助手: 关掉就真的杀 Python, 打开才启动(2026-12-20)
+if (rootConfig.sources[src.id]) rootConfig.sources[src.id].enabled = !!o.enabled;
+}
         if (o.priority !== undefined) {
           const p = Math.min(999, Math.max(-999, Math.round(Number(o.priority) || 0)));
           src.priority = p;
@@ -1587,15 +1630,17 @@ function effPluginSec() {
     });
   });
   on('GET', '/api/ports/check', function (req, res, url) {
-    return portCheck().then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message) }); });
+    const fresh = url && url.searchParams && url.searchParams.get('fresh') === '1';
+    return portCheck({ force: fresh }).then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message) }); });
   });
     // 健康总览: 一次返回控制台需要的一屏体检数据(零级)
   on('GET', '/api/health', function (req, res, url) {
-    return portCheck().then(function (pc) {
+    const fresh = url && url.searchParams && url.searchParams.get('fresh') === '1';
+    return portCheck({ force: fresh }).then(async function (pc) {
       let pkgV = 'unknown';
       try { pkgV = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', 'package.json'), 'utf8')).version; } catch(e){noteFail('/api/health',e);}
       let ltFound = false; try { const lt = getLtStatus(rootConfig.ocrtl || {}); ltFound = !!(lt && lt.found); } catch(e){noteFail('/api/health',e);}
-      let py = null; try { py = resolvePython(projectRoot); } catch(e){noteFail('/api/health',e);}
+      let py = null; try { py = await resolvePythonAsync(projectRoot); } catch(e){noteFail('/api/health',e);}
       const pls = pluginManager ? pluginManager.entries : [];
       return json(res, 200, {
         version: pkgV,

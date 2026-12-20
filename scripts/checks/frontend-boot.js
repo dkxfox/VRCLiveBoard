@@ -592,6 +592,42 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     } catch (e) { problems.push('快捷开关断言异常: ' + e.message); }
   } catch (e) { problems.push('公告板列表项断言异常: ' + e.message); }
   if (pageErrs.length) problems.push('页面控制台出现运行时错误(会让页面白屏/卡在启动画面): ' + pageErrs[0].slice(0, 140));
+  // 性能回归约束(2026-12-20 全量性能检查): 每个断言对应一处实测过的空转/阻塞/泄漏, 防止改回旧写法.
+  try {
+    const rMain = fs.readFileSync(path.join(ROOT, 'src', 'main.js'), 'utf8');
+    const rVrc = fs.readFileSync(path.join(ROOT, 'src', 'vrcstatus.js'), 'utf8');
+    const rSrv = fs.readFileSync(path.join(ROOT, 'src', 'web', 'server.js'), 'utf8');
+    const rMedia = fs.readFileSync(path.join(ROOT, 'src', 'sources', 'media.js'), 'utf8');
+    const rCam = fs.readFileSync(path.join(ROOT, 'plugins', 'camera-path', 'index.js'), 'utf8');
+    const rMgr = fs.readFileSync(path.join(ROOT, 'src', 'pluginsys', 'manager.js'), 'utf8');
+    const rVrl = fs.readFileSync(path.join(ROOT, 'src', 'pluginsys', 'vrclog.js'), 'utf8');
+    const rPin = fs.readFileSync(path.join(ROOT, 'src', 'pinyin.js'), 'utf8');
+    const rDiag = fs.readFileSync(path.join(ROOT, 'src', 'diagperf.js'), 'utf8');
+    const rFx = fs.readFileSync(path.join(PUB, 'fx.js'), 'utf8');
+    const rApp = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
+    const rMix = fs.readFileSync(path.join(PUB, 'mixer-page.js'), 'utf8');
+    const rIdx = fs.readFileSync(path.join(PUB, 'index.html'), 'utf8');
+    const rSplashTest = fs.readFileSync(path.join(PUB, 'startup-test.html'), 'utf8');
+    if (rMain.indexOf("require('./diagperf').arm") >= 0) problems.push('main.js 启动又自动 arm 性能取证(应按需只在特殊视频播放时开启)');
+    if (rMain.indexOf('ime.warmup()') >= 0) problems.push('main.js 启动又预热拼音整句引擎(9–13s 主进程同步阻塞)');
+    if (rMain.indexOf('pluginManager.scan()') >= 0) problems.push('main.js 又在 PluginManager 构造后重复 scan 全目录哈希');
+    if (rPin.indexOf('kickWarmup') < 0 || rSrv.indexOf('ime.kickWarmup') < 0) problems.push('拼音整句引擎缺少首次使用才加载的 kickWarmup 接线');
+    if (rVrc.indexOf('PID_CACHE_MS') < 0 || rVrc.indexOf('fs.readSync') < 0) problems.push('vrcstatus 未做日志增量读取/进程探测缓存');
+    if (rSrv.indexOf('PORT_CHECK_TTL_MS') < 0 || rSrv.indexOf('PROC_NAME_TTL_MS') < 0) problems.push('端口体检缺少快照/进程名缓存');
+    if (rSrv.indexOf('afterSettings !== beforeSettings') < 0) problems.push('插件只读 API 又会每次 persist 配置');
+    if (rSrv.indexOf('src.setEnabled') < 0) problems.push('/api/sources 未通知媒体源启停(setEnabled)');
+    if (rMedia.indexOf('resolvePythonAsync') < 0 || rMedia.indexOf('if (s.enabled) startHelper();') < 0) problems.push('媒体助手可能禁用时仍启动, 或缺少异步 Python 探测');
+    if (rCam.indexOf('nextDiscoverAt') < 0 || rCam.indexOf('camApplyGen') < 0 || rCam.indexOf('logPortCache') < 0) problems.push('camera-path 缺少离线退避/日志端口缓存/apply 代际保护');
+    if (rMgr.indexOf('vrclog.start()') >= 0 || rVrl.indexOf('function hasListeners') < 0) problems.push('vrclog 又会无条件常驻轮询');
+    if (rDiag.indexOf('session && !session.endedAt') < 0) problems.push('diagperf 结束后仍会累积 mark 数据');
+    if (rFx.indexOf('requestAnimationFrame') >= 0 || rFx.indexOf('setTimeout(tick') < 0 || rFx.indexOf('document.hasFocus()') < 0) problems.push('fx.js 又用回常驻 rAF 或未做失焦暂停');
+    if (rIdx.indexOf('breathe') >= 0) problems.push('index.html 重新引入 breathe 无限 CSS 动画(软件渲染强制整页重绘)');
+    if (rApp.indexOf('_statusBusy') < 0 || rApp.indexOf('clearInterval(probeTimer)') < 0 || rApp.indexOf('longFrames.length<120') < 0) problems.push('前端状态轮询防重入或特殊视频 interval 清理缺失');
+    if (rApp.indexOf("fetch('/api/diag/perf',{method:'POST'") < 0) problems.push('特殊视频开始前没有按需 arm 性能取证');
+    if (rMix.indexOf('meterLists()') < 0 || rMix.indexOf('state.running?50:1000') < 0) problems.push('混音台 meter 轮询/元素缓存优化丢失');
+    if (rSplashTest.indexOf('var iv=0;var t=setTimeout') < 0) problems.push('startup-test 预览 iframe 的 interval 仍可能泄漏');
+  } catch (e) { problems.push('性能回归约束断言异常: ' + e.message); }
+
   console.log('[G-BOOT frontend-boot] 前端启动: 顶层加载 ' + (problems.length ? '有异常' : '正常') + ' / 控件桩 ' + ids.size + ' 个 id');
 for (const p of problems) console.log('  -> FAIL ' + p);
   process.exitCode = problems.length ? 1 : 0; // 用 exitCode: process.exit 在管道下会丢掉未刷新的输出

@@ -18,6 +18,7 @@ const { execFile } = require('child_process');
 // 所有探测都是异步的；5 秒节拍 + 3 秒缓存，避免阻塞主线程(2026-09 卡顿修复的教训)。
 
 function vrcDir() {
+  if (process.env.VRCB_VRC_LOG_DIR) return process.env.VRCB_VRC_LOG_DIR;   // 仅测试/诊断用: 临时日志目录
   return path.join(process.env.USERPROFILE || os.homedir(), 'AppData', 'LocalLow', 'VRChat', 'VRChat');
 }
 function newestLog(dir) {
@@ -29,7 +30,7 @@ function newestLog(dir) {
     const p = path.join(dir, n);
     try {
       const st = fs.statSync(p);
-      if (!best || st.mtimeMs > best.mtimeMs) best = { path: p, mtimeMs: st.mtimeMs };
+      if (!best || st.mtimeMs > best.mtimeMs) best = { path: p, mtimeMs: st.mtimeMs, size: st.size };
     } catch (e) {}
   }
   return best;
@@ -39,32 +40,55 @@ function looksLikeFullLog(text) {
   return /(?:^|\n)\d{4}\.\d{2}\.\d{2}[ \t]+\d{2}:\d{2}:\d{2}[ \t]+(?:Debug|Info|Log)[ \t]+-/.test(String(text || ''));
 }
 
-// 读盘缓存(沿用 M-20260927-07): 5 秒节拍里主进程 + 页面会各调一次，文件没变且不到 2 秒就复用。
-let logState = { key: null, at: 0, value: null };
+// 读盘缓存 + 增量读取(2026-12-20 性能修复): 之前只缓存 2 秒且每次整份 readFileSync, 主进程和页面都是 5 秒一拍,
+// 当前日志 2.78 MB 时单次 10–14 ms 同步阻塞; VRChat 运行时日志每拍都在增长, 还会越拖越慢。
+// 现在: ① 文件没变(path+mtimeMs+size 相同)完全复用; ② 同一文件只在尾部读新增字节(增量正则只扫新块);
+// ③ 新日志/文件回退才整份读一次; ④ fresh 按当前时间现算(日志静默 5 分钟后状态会翻转)。
+let logState = { path: null, size: 0, key: null, at: 0, value: null, carry: '' };
 function readLogInfo() {
   const log = newestLog(vrcDir());
-  if (!log) return { running: false, oscEnabled: null, oscPort: null, oscqueryPort: null, fresh: false, logFull: null, logPath: null };
-  const key = log.path + '|' + log.mtimeMs;
+  if (!log) return { running: false, oscEnabled: null, oscPort: null, oscqueryPort: null, fresh: false, logFull: null, logPath: null, logMtimeMs: 0 };
+  const key = log.path + '|' + log.mtimeMs + '|' + (log.size || 0);
   const now = Date.now();
-  if (logState.key === key && logState.value && now - logState.at < 2000) return logState.value;
-  const fresh = now - log.mtimeMs < 5 * 60 * 1000;
-  let oscEnabled = null;
-  let oscPort = null;
-  let oscqueryPort = null;
-  let logFull = false;
+  if (logState.key === key && logState.value) {
+    const fresh = now - log.mtimeMs < 5 * 60 * 1000;
+    return Object.assign({}, logState.value, { fresh: fresh, running: fresh });
+  }
+  const prev = logState.value && logState.path === log.path ? logState : null;
+  const reset = !prev || log.size < prev.size;
+  let oscEnabled = reset ? null : prev.value.oscEnabled;
+  let oscPort = reset ? null : prev.value.oscPort;
+  let oscqueryPort = reset ? null : prev.value.oscqueryPort;
+  let logFull = reset ? false : !!prev.value.logFull;
+  let carry = reset ? '' : (prev.carry || '');
+  const from = reset ? 0 : prev.size;
+  let chunk = '';
   try {
-    const text = fs.readFileSync(log.path, 'utf8');
-    logFull = looksLikeFullLog(text);
+    if (log.size > from) {
+      const len = log.size - from;
+      const fd = fs.openSync(log.path, 'r');
+      let read = 0;
+      try {
+        const buf = Buffer.alloc(len);
+        read = fs.readSync(fd, buf, 0, len, from);
+        chunk = buf.slice(0, read).toString('utf8');
+      } finally { fs.closeSync(fd); }
+    }
+  } catch (e) { chunk = ''; }
+  const scan = carry + chunk;
+  if (scan) {
+    if (looksLikeFullLog(scan)) logFull = true;
     let m;
     const reOsc = /OSC[:\s]*enabled[:\s=]*(true|false)/gi;
-    while ((m = reOsc.exec(text)) !== null) oscEnabled = String(m[1]).toLowerCase() === 'true';
+    while ((m = reOsc.exec(scan)) !== null) oscEnabled = String(m[1]).toLowerCase() === 'true';
     const reP = /(?:of type\s+)?OSC on\s+(\d+)/gi;
-    while ((m = reP.exec(text)) !== null) oscPort = Number(m[1]);
+    while ((m = reP.exec(scan)) !== null) oscPort = Number(m[1]);
     const reQ = /(?:of type\s+)?OSCQuery on\s+(\d+)/gi;
-    while ((m = reQ.exec(text)) !== null) oscqueryPort = Number(m[1]);
-  } catch (e) {}
-  const res = { running: fresh, oscEnabled: oscEnabled, oscPort: oscPort, oscqueryPort: oscqueryPort, fresh: fresh, logFull: logFull, logPath: log.path };
-  logState = { key: key, at: now, value: res };
+    while ((m = reQ.exec(scan)) !== null) oscqueryPort = Number(m[1]);
+  }
+  const fresh = now - log.mtimeMs < 5 * 60 * 1000;
+  const res = { running: fresh, oscEnabled: oscEnabled, oscPort: oscPort, oscqueryPort: oscqueryPort, fresh: fresh, logFull: logFull, logPath: log.path, logMtimeMs: log.mtimeMs };
+  logState = { path: log.path, size: log.size, key: key, at: now, value: res, carry: scan.slice(-512) };
   return res;
 }
 
@@ -155,7 +179,7 @@ async function discoverOscQuery(pids) {
 // 纯日志兜底(无异步结果时给 getVrcStatus 用)
 function fallbackStatus() {
   const li = readLogInfo();
-  return { running: !!li.running, oscEnabled: li.oscEnabled, oscPort: li.oscPort, oscqueryPort: li.oscqueryPort, fresh: !!li.fresh, logFull: li.logFull, logPath: li.logPath, source: li.oscEnabled !== null ? 'log' : 'none', processRunning: null, checkedAt: Date.now() };
+  return { running: !!li.running, oscEnabled: li.oscEnabled, oscPort: li.oscPort, oscqueryPort: li.oscqueryPort, fresh: !!li.fresh, logFull: li.logFull, logPath: li.logPath, logMtimeMs: li.logMtimeMs || 0, source: li.oscEnabled !== null ? 'log' : 'none', processRunning: null, checkedAt: Date.now() };
 }
 
 let latest = null;
@@ -163,8 +187,22 @@ let latestAt = 0;
 let inflight = null;
 let cachedOscPort = 0;
 const STATUS_CACHE_MS = 3000;
+// tasklist 在 Windows 上实测 210–290 ms; VRChat 关闭时每次刷新都跑一次 tasklist 太贵。
+// 缓存 12 秒: VRChat 启动时日志 mtime/大小会先变, OSCQuery 缓存端口失效也会立即触发探测; 最坏只是状态延迟 ≤12 秒。
+// 显式「重新检测」会走 force 绕过缓存。
+let pidCache = { at: 0, value: null };
+const PID_CACHE_MS = 12000;
+async function listVrcPidsCached(force, logInfo) {
+  const now = Date.now();
+  // 上次看到"没有 VRChat"但日志刚刚又更新了 → 很可能是 VRChat 刚启动, 不等 12 秒缓存, 立即查一次进程。
+  const logNewer = !!(logInfo && logInfo.logMtimeMs && logInfo.logMtimeMs > pidCache.at + 500 && (!pidCache.value || !(pidCache.value.pids || []).length));
+  if (!force && !logNewer && pidCache.value && now - pidCache.at < PID_CACHE_MS) return pidCache.value;
+  const value = await listVrcPids();
+  pidCache = { at: Date.now(), value: value };
+  return value;
+}
 
-async function doRefresh() {
+async function doRefresh(force) {
   const logInfo = readLogInfo();
   let oscQ = null;
   if (cachedOscPort) {
@@ -174,7 +212,7 @@ async function doRefresh() {
   }
   let procs = null;
   if (!oscQ) {
-    procs = await listVrcPids();
+    procs = await listVrcPidsCached(force, logInfo);
     if (procs.pids.length) {
       const f = await discoverOscQuery(procs.pids);
       if (f) { cachedOscPort = f.port; oscQ = f; }
@@ -191,14 +229,14 @@ async function doRefresh() {
   } else {
     oscEnabled = running ? false : null;
   }
-  return { running: running, oscEnabled: oscEnabled, oscPort: oscPort, oscqueryPort: oscqueryPort, fresh: !!logInfo.fresh, logFull: logInfo.logFull, logPath: logInfo.logPath, source: source, processRunning: processRunning, checkedAt: Date.now() };
+  return { running: running, oscEnabled: oscEnabled, oscPort: oscPort, oscqueryPort: oscqueryPort, fresh: !!logInfo.fresh, logFull: logInfo.logFull, logPath: logInfo.logPath, logMtimeMs: logInfo.logMtimeMs || 0, source: source, processRunning: processRunning, checkedAt: Date.now() };
 }
 
 function refreshVrcStatus(opts) {
   const force = !!(opts && opts.force);
   if (inflight) return inflight;
   if (!force && latest && Date.now() - latestAt < STATUS_CACHE_MS) return Promise.resolve(latest);
-  const p = doRefresh().then(function (res) {
+  const p = doRefresh(force).then(function (res) {
     latest = res; latestAt = Date.now(); inflight = null;
     return res;
   }).catch(function () {
@@ -223,5 +261,5 @@ module.exports = {
   __parseTasklistPids: parseTasklistPids,
   __looksLikeFullLog: looksLikeFullLog,
   __probeOscQuery: probeOscQuery,
-  __resetForTest: function () { latest = null; latestAt = 0; inflight = null; cachedOscPort = 0; logState = { key: null, at: 0, value: null }; }
+  __resetForTest: function () { latest = null; latestAt = 0; inflight = null; cachedOscPort = 0; logState = { path: null, size: 0, key: null, at: 0, value: null, carry: '' }; pidCache = { at: 0, value: null }; }
 };

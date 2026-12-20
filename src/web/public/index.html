@@ -98,8 +98,6 @@ td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border2)}
 .chatbox-wrap{background:var(--deep);border:1px solid var(--border2);border-radius:10px;padding:16px;display:flex;align-items:center;justify-content:center;min-height:120px}
 .chatbox-bubble{background:var(--panel2,#1c1d24);border:1px solid var(--border2,#34364a);border-radius:12px;padding:10px 14px;font:600 15px/1.55 "Segoe UI","Microsoft YaHei",system-ui,sans-serif;color:var(--text,#fff);white-space:pre-wrap;word-break:break-word;max-width:100%;text-align:center}
 /* ---- 低耗微动效(仅 opacity/transform, 不动布局) ---- */
-@keyframes breathe{0%,100%{opacity:.45}50%{opacity:1}}
-.breathe{animation:breathe 2.4s ease-in-out infinite}
 @keyframes fadein{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
 .fadein{animation:fadein .25s ease}
 .tab{position:relative}
@@ -144,7 +142,7 @@ body.no-anim *{animation:none!important;transition:none!important}
     <div class="stat"><span class="dot" id="vrcDot"></span><span class="k">VRChat</span><b id="vrcText" data-t="notRunning">未运行</b></div>
     <div class="stat"><span class="dot" id="oscDot"></span><span class="k">OSC</span><b id="oscText" data-t="oscOff">关闭</b></div>
     <div class="stat"><span class="dot" id="udpDot"></span><span class="k">UDP 9000</span><b id="udpText" data-t="udpFree">空闲(正常)</b></div>
-    <div class="stat"><span class="dot on breathe"></span><span class="k" data-t="console">控制台</span><b data-t="running">运行中</b><span id="consoleUrl" style="font-size:11px;color:var(--muted);margin-left:6px"></span></div>
+      <div class="stat"><span class="dot on"></span><span class="k" data-t="console">控制台</span><b data-t="running">运行中</b><span id="consoleUrl" style="font-size:11px;color:var(--muted);margin-left:6px"></span></div>
     <div class="legend"><span><i class="dot on" style="width:8px;height:8px"></i><span data-t="lgNormal">正常</span></span><span><i class="dot" style="width:8px;height:8px"></i><span data-t="lgNotRun">未运行(正常)</span></span><span><i class="dot warn" style="width:8px;height:8px"></i><span data-t="lgPending">待检</span></span><span><i class="dot off" style="width:8px;height:8px"></i><span data-t="lgError">异常</span></span></div>
   </div>
   <div class="sub" id="vrcLogWarn" hidden style="margin-top:8px;line-height:1.7;color:var(--warn)"></div>

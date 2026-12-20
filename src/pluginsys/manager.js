@@ -102,12 +102,20 @@ class PluginManager {
           const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8').replace(/^\uFEFF/, ''));
           if (manifest.id !== name) { this.logger.warn('[插件] 目录名 ' + name + ' 与 manifest.id ' + manifest.id + ' 不一致,跳过'); continue; }
           if (RESERVED_IDS.has(manifest.id)) { this.logger.warn('[插件] ' + name + ' 使用了保留 id(plugins.security 配置块), 跳过'); continue; }
+          // 双口径容忍(M-20260911-34): 老授权存的是 index.js 哈希(继续有效, 用户不必重新授权),
+          // 新授权存的是全目录哈希(改 cdp.js/bat/ps1 也会失效)。
+          // 三级兼容(M-20260911-40): ① index.js 口径(最早) ② 目录口径 ③ 目录+权限口径(当前) —— 老授权一律继续有效。
+          // 2026-12-20 性能: 先比当前口径(hashPlugin); 命中就跳过另外两遍整目录/整文件读取 —— 原来无论哪种都三遍全算(9 插件 ~760ms)。
+          let approved = false;
+          const appr = this.approvals[manifest.id];
+          if (appr) {
+            const target = { manifest: manifest, dir: dir };
+            if (appr.hash === this.hashPlugin(target)) approved = true;
+            else if (appr.hash === this.hash(target) || appr.hash === this.hashFull(target)) approved = true;
+          }
           const entry = {
             id: manifest.id, dir: dir, manifest: manifest,
-            // 双口径容忍(M-20260911-34): 老授权存的是 index.js 哈希(继续有效, 用户不必重新授权),
-            // 新授权存的是全目录哈希(改 cdp.js/bat/ps1 也会失效)。
-            // 三级兼容(M-20260911-40): ① index.js 口径(最早) ② 目录口径 ③ 目录+权限口径(当前) —— 老授权一律继续有效
-            approved: !!(this.approvals[manifest.id] && (this.approvals[manifest.id].hash === this.hash({ manifest: manifest, dir: dir }) || this.approvals[manifest.id].hash === this.hashFull({ manifest: manifest, dir: dir }) || this.approvals[manifest.id].hash === this.hashPlugin({ manifest: manifest, dir: dir }))),
+            approved: approved,
             _lastAiAt: 0,
             enabled: false, plugin: null, error: null, runtimeSources: [], runtimeErrors: [],
             settings: {}
@@ -127,7 +135,6 @@ class PluginManager {
     } catch (e) {}
     // 清理已删除的插件
     this.entries = this.entries.filter(function (e) { return ids.has(e.id); });
-    vrclog.start();
     return this.entries.length;
   }
   // 全量哈希(M-20260911-40): 目录内容 + manifest.permissions —— 审批时用这个

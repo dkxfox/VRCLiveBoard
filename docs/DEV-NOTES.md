@@ -11,8 +11,8 @@
 
 - 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
 - 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
-- 当前开发窗口: 条目 **349–471**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**; **好友欢迎 1.4.0 多人连进见 470**; **混音台/公告板界面优化见 471**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
+- 当前开发窗口: 条目 **349–472**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**; **好友欢迎 1.4.0 多人连进见 470**; **混音台/公告板界面优化见 471**; **全量性能体检见 472**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
 - 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
@@ -1324,6 +1324,34 @@
   - 门禁 `run-gates.ps1 -AllowDirty` → **15 PASS / 0 FAIL**；`smoke.ps1 -Port 19250 -Flow` → **SMOKE 15/0**（backend 200/0/1、plugin-behavior 99/0、capture-host 26/0/1，VRChat 未运行窗口用例 SKIP）。
 - 关联: SESSION 2026-12-19；修改 `mixer-page.js`、`app.js`、`lang.js`、`index.html`、`使用说明.txt`、`frontend-boot.js`。
 
+## 472. 全量性能体检: 空转 CPU 55%→3.3%、启动 10–14s→1–2s、泄漏/阻塞清理(2026-12-20)
+- 用户: "对软件完整代码进行一次性能检查，检查有无不应该产生的性能占用，未即使释放的资源。优化性能问题，为本次版本更新做准备。反复检查确认问题优化。"
+- 基线(09:16–09:18, 23:41 实例; VRChat 未运行; 4 个数据源全关; camera-path + friend-welcome 启用; 公告板 tab; 动效开):
+  - 60s `Get-Process.CPU` 差值: **主进程 10.86% + GPU 20.86% + 渲染 22.89% + utility 0.10%** ≈ **54.8% 单核**; media 明明禁用却常驻 smtc.py(47MB, PID 32036); 主进程句柄 60s +39(后确认主要是相机轮询/探测抖动, 修后稳定)。
+  - `/api/ports/check` 630–940ms(每 5s 页面 poll), camera-path 离线每秒全读 3 份 VRChat 日志(3.3MB/s)+顺序探 5 端口; vrcstatus 每 5s 整份读 2.78MB 日志(2s 缓存永远 miss); 启动 10–14s 含拼音 9–13s 同步 parse + 插件双扫; 特殊视频 probe interval 永久残留。
+- 根因与修复:
+  1. **背景星空 + CSS 呼吸动画(最大头, renderer+GPU ~44%)** — `src/web/public/fx.js` 原来 300 粒子 @30fps 用常驻 `requestAnimationFrame`, 且 `index.html` 的 `#consoleUrl` 状态点 `.breathe` 无限 opacity 动画; 配置 `desktop.hardwareAcceleration:"off"` 是软件渲染, 实测即使把星空降到 1fps 仍 ~18%(rAF 60Hz 本身 ~8% + breathe 整页重绘 ~6–8% 也在耗)。改: `fx.js` 改为 **36 粒子(窄屏 24) / 55% 位图 / setTimeout 调度替代 rAF / 仅窗口聚焦时绘制(静置 ~4fps, 鼠标移动 1.5s 内 15fps) / 失焦保留末帧并停 / 隐藏或 no-anim 清屏**; 删掉 `.breathe` keyframes/class, 控制台状态点改静态。视觉仍是同一片慢速星空(已截图复核)。
+  2. **camera-path 离线空转** — `plugins/camera-path/index.js`: `camTimer` 1Hz; `state.oscQueryPort=0` 时每 tick `discoverOscQuery()` → `latestOscQueryPortFromLog()` 同步读 3 份日志(3.3MB)+顺序 HTTP 探 5 端口(各 1.5s 超时)。改: 日志端口按 (文件列表+mtimeMs+size) 缓存, 显式配置端口时不再读日志; 发现失败按 **2→4→8→16→30s 退避**(`nextDiscoverAt`); 已知端口连续 3 次请求失败才清零并重新发现; 显式 `cameraState`/API 仍会 force 探测(相机控制台打开时即时恢复); 给 `apply`/`dispose` 加 `camApplyGen` 代际检查, 异步 apply 在 await 后被禁用/重启则不再安装 camTimer/LAN。
+  3. **端口体检与 VRChat 状态反复扫进程/全读日志** — `src/web/server.js`: 旧 `portCheck` 每次先 netstat(UDP9000) 再 `Promise.all(netstat, pidNames 全量 tasklist ~600ms)`; UDP9000 占用时还多一轮 netstat+tasklist; 再加 vrcstatus 的过滤 tasklist。改: **只跑一次 netstat 快照**, 进程名 `tasklist` 缓存 **120s**(只有出现未知 PID 才刷新); 结果缓存 **8s** + in-flight 合并(`/api/ports/check?fresh=1` 或 `/api/diagnose` 强制刷新; `/api/health` 也可 `?fresh=1`)。`src/vrcstatus.js`: 日志改**增量读取**(同文件只 `openSync/readSync` 追加字节, 新日志才整份读; path+mtime+size 未变直接复用; fresh 按当前时间算), `listVrcPids` 结果缓存 **12s**(日志比上次 PID 检查更新且上次 VRChat 不在时立即重查, 避免启动漏检)。实测 `/api/ports/check` fresh **76–178ms**(原 630–940ms) / cached **1ms**; 日志增量单测只读追加 116 字节。
+  4. **media 助手禁用仍常驻 + restart 孤儿** — `src/sources/media.js`: 原 `startHelper()` 无条件, `/api/sources` 只改 enabled; `restart()` 杀旧后立刻起新, 旧 exit 回调迟到又把 child 置空并 5s 后再起一个 → 每次重启多一个孤儿 Python。改: `enabled=false` 绝不启动; `setEnabled(on)` 由 `/api/sources` 调用(开→异步 resolvePythonAsync 后启动, 关→kill+清 restart 定时器); 增加 startGen/startPromise 防 await 期间快速开关漏启/重复启; exit 只认当前 child; 意外退出按 2→4→…→60s 退避; 消费 stderr、stdout 缓冲封顶。实测: 禁用时 0 个 smtc; 启用→1 个; 禁用→0 个; 快速 on/off/on/off→0 个、无残留。
+  5. **同步 Python 探测阻塞** — `src/pyhelper.js` 新增 `resolvePythonAsync`(execFile + in-flight + 同一缓存/代际失效); `src/web/server.js` 的 `/api/env`、`/api/health` 不再用 `execFileSync`/`resolvePython`, 改异步(首次页面加载不卡事件循环; 后续缓存命中 ~163ms); `media` 启动也异步。手工安装接口仍保留同步探测(用户主动操作)。
+  6. **启动同步负载** — ① `src/pinyin.js`: `kickWarmup()` 改由首次 `/api/pinyin` 或 `/api/pinyin/learn` 触发, `main.js` 启动不再 `ime.warmup()`: 不再每次启动同步 parse 30MB HMM/DAG(实测 9.4–13.2s), 不用的用户不付 68MB; 首次调用仍先返回查表候选, 1.8s 后就绪(本机热缓存), 之后 25ms。② `src/pluginsys/manager.js`: 先比当前口径 `hashPlugin`(命中即不再算 legacy index/full hash); `main.js` 删除构造后重复的 `pluginManager.scan()`(审计实测 9 插件 68 文件全目录哈希 759+418ms)。③ `src/diagperf.js` + `main.js`: 去掉启动自动 arm 300 秒, 改为**页面在 `playSpecialVideo`(app.js / splash.js) 播放前 POST /api/diag/perf {arm:300}** 按需开启; `mark/tickMark/videoMark/clientReport` 加 `endedAt` 保护, 会话结束不再继续累积。同步更新 `backend-flow` 的取证断言(先验证无会话→手动 arm→报告)。
+  7. **其它泄漏/空转** — `app.js` 特殊视频 10s probe `setInterval` 保存并在 skip/ended/error/maxMs/8s stall 全部清理, events/longFrames 封顶 80/120, 并 pause 视频; `pollStatus` 加 `_statusBusy` in-flight + `document.hidden` 暂停 + 回显立即刷; `mixer-page.js` meter 运行中 30→20Hz(50ms)、停止 1Hz、切走 1Hz 不 fetch; 元素列表缓存 `meterLists()`(之前每 tick 5 次全文档 querySelectorAll), 增删自定义卡时失效; `mixer page pollCue` 的 `-inf`→`-∞`; `startup-test.html` iframe 预览 interval 保存并在 150s 超时清理; `vrclog` 监听者计数(on 启动/off 最后一个停止), manager 不再 scan 就 start(); `/api/plugins/call` 比较调用前后 settings, 只读(status/getRows/cameraState)不再每次写 23KB config; `src/mocap/service.js` listFiles 按 mtime+size 缓存(实测 85→3ms); `/api/special/video` 改 `stream.pipeline` 在断开/错误时销毁文件流并清 200ms 采样器。
+- 验证(最终构建重启后):
+  - 60s 空转(09:54–09:56, 同基线条件; 动效开、camera-path+friend-welcome 启用、VRChat 未运行): **主 0.5% + 渲染 0.9% + GPU 1.7% + utility 0.2% = 3.3% 单核**(基线 54.8%, 约 **16.6×** 降幅); 连续第二 60s 句柄: 主 1186→1184、渲染 364→364(稳定, 无泄漏); 无 smtc Python。
+  - 启动: 日志「启动中→就绪」由 23:15 8s / 23:41 10s / 09:23 14s → 09:35 3s / 09:38 2s / 09:40 2s / 09:43 2s / 09:54 1s; 启动日志无拼音预热、无自动 diagperf; 两个启用插件仍 approved+enabled(改过 camera-path 代码后已重新 approve; 其余 8 个插件 approved 保持)。
+  - 接口: ports fresh 76–178ms / cached 1ms; mocap 85→3ms; env 163ms(缓存); health 4ms; 日志增量 116 字节/240KB; 特殊视频 Range 测试通过(backend-flow 203/0/1)。
+  - 媒体/拼音: media 0→1→0 个 Python、快速切换无残留; `/api/pinyin` 首次 782ms 返回回退候选、后台 1.8s 就绪后 25ms 返回整句候选; 重启后未用键盘时主进程 WS 158MB(用后 241MB)。
+  - 动效: 截图复核星空仍可见、状态点静态; 页面切换/聚焦后继续(代码路径)。
+  - 门禁: `run-gates.ps1 -AllowDirty` **15 PASS / 0 FAIL**; `smoke.ps1 -Port 19250 -Flow` **SMOKE 15/0**(backend-flow **203/0/1**, plugin-behavior **102/0**(+3 日志增量断言), capture-host 26/0/1, VRChat 窗口 SKIP); GBOOT 新增性能回归静态约束(动效 rAF/breathe、diagperf、pinyin、缓存、媒体、camera、vrclog、mixer、startup-test 等)。
+- 未做/残余:
+  - VRChat 未运行: 未做实机 OSCQuery 在线与日志增长联调(用 mock OSCQuery / 临时日志目录单测; 增量读取逻辑已由 plugin-behavior 断言)。
+  - 拼音首次使用仍会一次性同步 parse(本机热 1.8s, 冷盘历史 9–13s)并 +~78MB; 已从启动挪到首次使用, 后续若要彻底消除需 Worker 化 HMM 查询。
+  - 未启用的 weather-board 串行 geocode、bilibili-live per-tick 分配、netease CDP 空闲轮询等仅审计未改; scheduled-board `showSequence` 仍不可取消; `/api/special/upload` 仍整包内存缓冲(上限 300MB); `/api/env/install-*` 仍同步 Python; mixer 引擎 30Hz 写 live-status 与运行中 20Hz HTTP 未实机听感验证(混音台未启用)。
+  - 本机 `desktop.hardwareAcceleration:"off"`(软件渲染)是旧卡顿的逃生档; 现在动效已便宜, 如需更流畅可自行切 `auto`。
+  - 既有 `applyLang: Cannot read properties of undefined (reading 'length')` 每页加载一次(历史已知, 非性能; 未在本次范围)。
+- 关联: SESSION 2026-12-20; ISSUES M-20261220-01; 修改 `fx.js`、`index.html`、`app.js`、`mixer-page.js`、`startup-test.html`、`splash.js`、`camera-path/index.js`、`vrcstatus.js`、`web/server.js`、`sources/media.js`、`pyhelper.js`、`pinyin.js`、`main.js`、`pluginsys/manager.js`、`pluginsys/vrclog.js`、`mocap/service.js`、`diagperf.js`、`scripts/checks/{frontend-boot,plugin-behavior,backend-flow}.js`。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1458,5 +1486,6 @@
 | 469 | 2026-12-19 | VRChat OSC 状态误判 + 好友欢迎不触发: 日志 Errors Only; OSC 改 OSCQuery 探测 |
 | 470 | 2026-12-19 | 好友欢迎 v1.4.0: 多人连进自动加速 + 挨个排队 / 超时截止 |
 | 471 | 2026-12-19 | 界面小优化: 混音台排版/文案 + 公告板预览随编辑同步 |
+| 472 | 2026-12-20 | 全量性能体检: 空转 CPU 55%→3.3%、启动 10–14s→1–2s、泄漏/阻塞清理 |
 
 <!-- DEV-NOTES-INDEX:END -->

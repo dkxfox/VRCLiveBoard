@@ -63,12 +63,14 @@ async function req(p, opt) { const t = Date.now(); const r = await fetch(BASE + 
   ok((await req('/api/version')).status === 200, '超限之后服务仍正常');
 
   // ⑤ 端口体检不得阻塞事件循环
-  const p1 = req('/api/ports/check');
+  const p1 = req('/api/ports/check?fresh=1');
   await new Promise((res) => setTimeout(res, 30));
   const v = await req('/api/version');
   const c = await p1;
-  if (c.ms < 300) note('端口体检仅 ' + c.ms + 'ms, 不足以判定阻塞(跳过)');
-  else ok(v.ms < 400, '体检( ' + c.ms + 'ms)期间其他请求未被阻塞(' + v.ms + 'ms)');
+  // 不再因为体检变快(<300ms)就跳过: 强制 fresh 走真实异步 netstat/tasklist; 若同步阻塞事件循环, v 会被拖到 >c.ms。
+  ok(v.ms < 400, '体检( ' + c.ms + 'ms)期间其他请求未被阻塞(' + v.ms + 'ms)');
+  const c2 = await req('/api/ports/check');
+  ok(c2.ms < 300, '端口体检 8 秒快照缓存生效(二次 ' + c2.ms + 'ms)');
 
   // ⑥ 路由可达性: 清单里的 GET 路由一条都不能丢(重构/抽表后最容易出的问题)
   //    区分"落空 404"(分发器没匹配到, 响应体恰好是 {"ok":false})与"业务 404"(处理器返回, 带 error)
@@ -552,7 +554,13 @@ async function req(p, opt) { const t = Date.now(); const r = await fetch(BASE + 
     // GPU 诊断字段(M-20260927-07): 排障要看"运行中的壳"是硬件还是软件解码 —— 隔离实例是纯 Node, 必须如实回 available:false
     const dg = JSON.parse((await req('/api/diagnose')).body.toString('utf8'));
     ok(!!(dg && dg.gpu && typeof dg.gpu.available === 'boolean'), '诊断接口带 GPU 状态字段(网页版 available=' + (dg && dg.gpu && dg.gpu.available) + ')');
-    // 性能取证接口(M-20260927-07): 启动即 arm, GET 取报告(含事件循环采样与视频响应时序), POST 收页面端证据
+    // 性能取证接口(M-20260927-07 / 2026-12-20 改为按需): 启动不再自动 arm(避免空转期常驻采样/写报告);
+    // 由页面在播放特殊视频前 POST {arm:N}, 也可手动 arm; GET 取报告(含事件循环采样与视频响应时序), POST 收页面端证据。
+    const dpv0 = JSON.parse((await req('/api/diag/perf')).body.toString('utf8'));
+    ok(!!(dpv0 && dpv0.ok === false), '性能取证: 启动不再自动常驻取证(无会话时 GET 如实回 ok:false)');
+    const dpa0 = JSON.parse((await req('/api/diag/perf', { method: 'POST', body: JSON.stringify({ arm: 15 }) })).body.toString('utf8'));
+    ok(!!(dpa0 && dpa0.ok === true), '性能取证: POST {arm:N} 可按需开启');
+    await new Promise(function (r) { setTimeout(r, 1300); });
     const dpv = JSON.parse((await req('/api/diag/perf')).body.toString('utf8'));
     ok(!!(dpv && dpv.ok === true && dpv.report && dpv.report.eventLoop && Array.isArray(dpv.report.videoResponses)), '性能取证: GET /api/diag/perf 返回报告(采样 ' + (dpv && dpv.report && dpv.report.eventLoop && dpv.report.eventLoop.samples) + ' 次)' + (dpv && dpv.ok ? '' : ' [响应: ' + JSON.stringify(dpv).slice(0, 160) + ']'));
     // 报告必须自带"源清单 + 源 tick 时轴": 排查靠的是"这次停顿是不是某个源拉出来的", 缺这两项报告就只是噪声

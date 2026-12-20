@@ -4,7 +4,8 @@
 //   ② 各进程 CPU(process.cpuUsage + Electron app.getAppMetrics): 指出是哪个进程在吃 CPU;
 //   ③ 视频响应的投递曲线(res.socket.bytesWritten 每 200ms 采样): 数据是"一直流"还是"中间断供";
 //   ④ 渲染端 <video> 的 waiting/stalled 事件与 rAF 掉帧(由页面 POST /api/diag/perf 送回来)。
-// 设计: **启动即自动 arm 300 秒**, 到点自动落盘 logs/perf-<id>.json —— 用户只要"重启程序 -> 让彩蛋播一遍",
+// 设计(2026-12-20 调整): **仅在播放特殊视频时由页面 arm 300 秒**(启动不再自动 arm, 避免空转期常驻每秒采样/落盘),
+// 到点自动落盘 logs/perf-<id>.json —— 用户只要"重启程序 -> 让彩蛋播一遍",
 //       不需要记任何 URL; 想看实时结果可以随时打开 /api/diag/perf(读报告不销毁会话, 可反复读)。
 // 开销: 事件循环直方图是原生实现(每 10ms 一格, 无 JS 回调), 每秒一次采样 + 播放期每 200ms 记一个字节数, 可忽略。
 const fs = require('fs');
@@ -56,21 +57,21 @@ function stop(why) {
   return { ok: true, id: s.id };
 }
 
-function videoMark(d) { if (session) { session.video.push(d); if (session.video.length > 200) session.video.shift(); } }
+function videoMark(d) { if (session && !session.endedAt) { session.video.push(d); if (session.video.length > 200) session.video.shift(); } }
 // 主进程重活打点(>=20ms 才记): "这一秒被谁堵住了"必须能直接读出名字, 否则报告只是噪声
 function mark(d) {
-  if (!session || !d || !(d.ms >= 20)) return;
+  if (!session || session.endedAt || !d || !(d.ms >= 20)) return;
   session.ops.push({ atMs: Math.max(0, (d.at || Date.now()) - session.t0), name: d.name, ms: d.ms });
   if (session.ops.length > 400) session.ops.shift();
 }
 // 源 tick 计时(>=20ms 才记: 正常源是毫秒级, 记全量没意义还会淹掉信号)
 function tickMark(d) {
-  if (!session || !d || !(d.ms >= 20)) return;
+  if (!session || session.endedAt || !d || !(d.ms >= 20)) return;
   session.ticks.push({ atMs: Math.max(0, d.at - session.t0), src: d.src, ms: d.ms });
   if (session.ticks.length > 600) session.ticks.shift();
 }
 function clientReport(payload) {
-  if (!session) return { ok: false, error: '没有进行中的取证会话(程序启动后会自动记录 ' + DEFAULT_SECONDS + ' 秒; 重启程序后再试)' };
+  if (!session || session.endedAt) return { ok: false, error: '没有进行中的取证会话(播放特殊视频时会自动开启; 也可 POST /api/diag/perf {"arm":300} 手动开启)' };
   session.client = payload || null;
   return { ok: true };
 }
@@ -226,7 +227,7 @@ function writeReport(s) {
 }
 
 function report() {
-  if (!session) return { ok: false, error: '没有取证数据(程序启动后会自动记录 ' + DEFAULT_SECONDS + ' 秒; 重启程序后再试)' };
+  if (!session) return { ok: false, error: '没有取证数据(播放特殊视频时会自动开启; 也可 POST /api/diag/perf {"arm":300} 手动开启)' };
   const s = session;
   // 读报告**不销毁**会话(2026-09-27 修正): 门禁的"路由可达性扫描"会 GET 这个接口, 若在这里把会话清掉,
   // 随后的真实断言就会拿到"没有取证数据"; 而且用户也可能想多读两次。采样继续到自然结束(arm 的 seconds)。

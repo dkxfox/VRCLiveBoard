@@ -52,6 +52,7 @@
   }
   function playSpecial(ev, maxMs) {
     if (!elVideo) return finish('no-video-el');
+    try { fetch('/api/diag/perf', { method: 'POST', body: JSON.stringify({ arm: 300 }) }).catch(function () {}); } catch (e) {}
     // 上限(M-20260911-53): 素材可以长达一分钟, 但"挡住主窗口"必须有上限 —— 到点就收尾, 主窗口照常亮起
     if (maxMs > 0) cap = setTimeout(function () { finish('cap ' + maxMs + 'ms'); }, maxMs);
     // 卡播守卫: 8 秒还没进入可播状态(readyState<2)就放行, 不让黑框把人锁住

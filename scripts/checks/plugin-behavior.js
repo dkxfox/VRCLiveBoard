@@ -416,6 +416,40 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
     }
   })();
 
+  // ===== 性能回归: VRChat 日志增量解析(2026-12-20) =====
+  // 旧实现每 5 秒整份 readFileSync(2.78MB) + 4 遍全文正则; 现应只读追加字节, 且未变时零读取。
+  try {
+    const vrcst = require(path.join(ROOT, 'src', 'vrcstatus.js'));
+    const os2 = require('os');
+    const dir = fs.mkdtempSync(path.join(os2.tmpdir(), 'vrcb-vrclog-'));
+    const oldDir = process.env.VRCB_VRC_LOG_DIR;
+    process.env.VRCB_VRC_LOG_DIR = dir;
+    try {
+      const logPath = path.join(dir, 'output_log_2026-12-20_09-00-00.txt');
+      fs.writeFileSync(logPath, '2026.12.20 09:00:00 Log        -  [Behaviour] line\n'.repeat(5000));
+      vrcst.__resetForTest();
+      await vrcst.refreshVrcStatus({ force: true });
+      fs.appendFileSync(logPath, '2026.12.20 09:00:01 Log        -  [OSC] OSC enabled: True\n2026.12.20 09:00:01 Log        -  [OSC] OSCQuery on 12345\n');
+      let readBytes = 0;
+      const realRead = fs.readSync;
+      fs.readSync = function (fd, buf, off, len, pos) { const n = realRead.apply(fs, arguments); readBytes += n; return n; };
+      let r2 = null;
+      try { r2 = await vrcst.refreshVrcStatus({ force: true }); }
+      finally { fs.readSync = realRead; }
+      ok(readBytes > 0 && readBytes < 4096, '日志增量读取: 只读追加的 ' + readBytes + ' 字节(旧实现整份 240KB+)');
+      ok(r2 && r2.oscEnabled === true && r2.oscqueryPort === 12345, '增量块里的 OSC 状态 / OSCQuery 端口仍能解析');
+      let readBytes2 = 0;
+      fs.readSync = function (fd, buf, off, len, pos) { const n = realRead.apply(fs, arguments); readBytes2 += n; return n; };
+      try { await vrcst.refreshVrcStatus({ force: true }); }
+      finally { fs.readSync = realRead; }
+      ok(readBytes2 === 0, '日志未发生变化时不重复读盘(实际读 ' + readBytes2 + ' 字节)');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+      if (oldDir === undefined) delete process.env.VRCB_VRC_LOG_DIR; else process.env.VRCB_VRC_LOG_DIR = oldDir;
+      vrcst.__resetForTest();
+    }
+  } catch (e) { ok(false, '日志增量解析断言异常: ' + e.message); }
+
   console.log('[plugin-behavior] pass=' + pass + ' fail=' + fail + (skip ? (' skip=' + skip) : ''));
   process.exit(fail ? 1 : 0);
 })().catch(function (e) { console.log('  FAIL 行为门禁自身异常: ' + ((e && e.stack) || e)); process.exit(1); });

@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-19 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–470）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）。
+> **2026-12-20 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–472）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472。
 
 ## 卡片模板
 
@@ -19,6 +19,26 @@
 - 验证: GATES SUMMARY / 专项断言 / 用户确认
 - 关联: DEV-NOTES 条目号、commit
 ```
+
+---
+
+## 2026-12-20 性能体检（已修复；空转 CPU 55%→3%）
+
+### M-20261220-01 【S4】全量性能体检：界面空转、后台轮询、同步读盘与未释放资源
+- 状态: FIXED
+- 严重度: S4（性能/资源，无功能崩溃；为下一版本发布做准备）
+- 来源: 用户 2026-12-20 上午："对软件完整代码进行一次性能检查，检查有无不应该产生的性能占用，未即使释放的资源。优化性能问题，为本次版本更新做准备。反复检查确认问题优化。"
+- 现象/基线（09:16–09:18；23:41 启动的实例；VRChat 未运行；4 个数据源全关；camera-path + friend-welcome 启用；公告板 tab；动效开）：主进程 **10.9%**、GPU **20.9%**、渲染 **22.9%** 单核（合计 ~55%）；`/api/ports/check` 630–940ms；camera-path 离线每秒读 3.3MB 日志；media 已禁用却仍有 47MB Python 助手；启动需 10–14s，含拼音 9–13s 同步阻塞。
+- 根因（均有实测/代码证据，详见 DEV-NOTES 472）：
+  ① 软件渲染下背景星空 300 粒子 @30fps + 常驻 rAF + 状态点 `.breathe` 无限 CSS 动画，单这两项就让渲染+GPU 常驻 ~44%；
+  ② camera-path 离线时仍 1Hz 全读日志并顺序探 5 端口；apply/dispose 有异步竞态；
+  ③ `/api/ports/check` 每 5 秒 2×netstat + 2×全量 tasklist（~600ms/次）+ 另起 VRC tasklist；vrcstatus 每 5 秒整份读 2.78MB 日志（2s 缓存 < 5s 节拍）；
+  ④ media 禁用仍常驻 `smtc.py`；restart 后旧 exit 又排新助手 → 孤儿；`resolvePython` 同步探测（冷时 3–20s）阻塞 `/api/env`；
+  ⑤ 启动期同步负载：拼音整句引擎 30MB `JSON.parse` 9–13s、插件 scan×2 + 三口径全目录哈希 ~1.18s、diagperf 自动常驻 300 秒；
+  ⑥ 其它：特殊视频 probe interval 从不清理；mixer meter 30Hz + 每 tick 5 次全文档查询；`pollStatus` 无 in-flight/隐藏保护；startup-test iframe interval 泄漏；vrclog 无订阅仍常驻；`/api/plugins/call` 只读也写 config；`/api/mocap` 每次 parse 2.3MB VMD；视频流断开不销毁读流。
+- 改动（代码提交见 DEV-NOTES 472）：fx.js 改 36 粒子/55% 位图/setTimeout 调度/仅聚焦/失焦停；删 `.breathe`；camera-path 日志缓存+退避+代际保护；server 端口体检单次 netstat + 进程名/结果缓存 + 异步 Python + 视频 pipeline + 只读插件调用不落盘；vrcstatus 日志增量读取 + PID 缓存；media 禁用不启/可停/无孤儿；pinyin 首次使用才 warmup；去掉重复插件 scan 并先比当前哈希；mixer/video/status/startup-test/vrclog/mocap 清理。
+- 验证：真实 app 60s 空转 **3.3% 单核**（主 0.5 / 渲染 0.9 / GPU 1.7 / utility 0.2；基线 55%；同窗口动效开、camera-path+friend-welcome 启用、VRChat 未运行）；句柄稳定（主 1186→1184、渲染 364→364/60s）；启动「启动中→就绪」由 10–14s 降到 1–2s；`/api/ports/check` fresh 76–178ms（原 630–940ms）/cached 1ms；media 启用→1 个 smtc/禁用→0 个、快速 on/off 无残留；拼音首次调用 782ms 返回、后台 1.8s 就绪后 25ms，启动日志不再预热；`/api/mocap` 85→3ms；`gates` 15/0；`smoke` 15/0（backend-flow 203/0/1、plugin-behavior 102/0、capture-host 26/0/1）；GBOOT 增性能回归静态断言、plugin-behavior 增日志增量断言、backend-flow 改按需取证断言。
+- 关联: DEV-NOTES 472；`src/web/public/fx.js`、`index.html`、`plugins/camera-path/index.js`、`src/vrcstatus.js`、`src/web/server.js`、`src/sources/media.js`、`src/pyhelper.js`、`src/pinyin.js`、`src/main.js`、`src/pluginsys/{manager,vrclog}.js`、`src/mocap/service.js`、`src/diagperf.js`、`scripts/checks/*`。
 
 ---
 

@@ -28,16 +28,25 @@ class MocapService {
   listFiles() {
     const dir = this.dir;   // 必须在回调外捕获: 回调里的 this 不是实例(踩过: path.join(undefined, f) 抛错被内层 catch 吞掉 -> 列表全 0)
     try {
-      return fs.readdirSync(dir).filter(function (f) { return /\.vmd$/i.test(f); }).map(function (f) {
-        let size = 0, durationSec = 0, bones = 0, frames = 0;
+      // 2026-12-20 性能: 原实现每次 /api/mocap 都把目录下所有 VMD(共 2.3MB)重新 parseVmd(实测 90–240ms 同步阻塞);
+      // 动作页每 3 秒轮询一次。现在按 文件名+mtime+size 缓存解析结果, 文件没变直接返回(目录变更才重解析)。
+      const entries = fs.readdirSync(dir).filter(function (f) { return /\.vmd$/i.test(f); }).map(function (f) {
+        const full = path.join(dir, f);
+        try { const st = fs.statSync(full); return { f: f, full: full, size: st.size, mtimeMs: st.mtimeMs }; }
+        catch (e) { return { f: f, full: full, size: 0, mtimeMs: 0 }; }
+      });
+      const key = entries.map(function (x) { return x.f + '|' + x.size + '|' + x.mtimeMs; }).join(';');
+      if (this._filesCache && this._filesCache.key === key) return this._filesCache.files.slice();
+      const files = entries.map(function (x) {
+        let size = x.size, durationSec = 0, bones = 0, frames = 0;
         try {
-          const full = path.join(dir, f);
-          size = fs.statSync(full).size;
-          const v = parseVmd(fs.readFileSync(full));
+          const v = parseVmd(fs.readFileSync(x.full));
           durationSec = v.durationSec; bones = v.boneCount; frames = v.boneFrameCount;
         } catch (e) { /* 坏文件就在列表里显示 0, 不影响其它动作 */ }
-        return { file: f, size: size, durationSec: durationSec, bones: bones, keyframes: frames };
+        return { file: x.f, size: size, durationSec: durationSec, bones: bones, keyframes: frames };
       }).sort(function (a, b) { return a.file.localeCompare(b.file); });
+      this._filesCache = { key: key, files: files };
+      return files.slice();
     } catch (e) { return []; }
   }
   // 只接受目录内的文件名(防路径穿越: 不许出现分隔符/上级引用)
