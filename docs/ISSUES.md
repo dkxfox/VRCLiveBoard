@@ -38,7 +38,7 @@
   ⑥ 其它：特殊视频 probe interval 从不清理；mixer meter 30Hz + 每 tick 5 次全文档查询；`pollStatus` 无 in-flight/隐藏保护；startup-test iframe interval 泄漏；vrclog 无订阅仍常驻；`/api/plugins/call` 只读也写 config；`/api/mocap` 每次 parse 2.3MB VMD；视频流断开不销毁读流。
 - 改动（代码提交见 DEV-NOTES 472）：fx.js 改 36 粒子/55% 位图/setTimeout 调度/仅聚焦/失焦停；删 `.breathe`；camera-path 日志缓存+退避+代际保护；server 端口体检单次 netstat + 进程名/结果缓存 + 异步 Python + 视频 pipeline + 只读插件调用不落盘；vrcstatus 日志增量读取 + PID 缓存；media 禁用不启/可停/无孤儿；pinyin 首次使用才 warmup；去掉重复插件 scan 并先比当前哈希；mixer/video/status/startup-test/vrclog/mocap 清理。
 - 验证：真实 app 60s 空转 **3.3% 单核**（主 0.5 / 渲染 0.9 / GPU 1.7 / utility 0.2；基线 55%；同窗口动效开、camera-path+friend-welcome 启用、VRChat 未运行）；句柄稳定（主 1186→1184、渲染 364→364/60s）；启动「启动中→就绪」由 10–14s 降到 1–2s；`/api/ports/check` fresh 76–178ms（原 630–940ms）/cached 1ms；media 启用→1 个 smtc/禁用→0 个、快速 on/off 无残留；拼音首次调用 782ms 返回、后台 1.8s 就绪后 25ms，启动日志不再预热；`/api/mocap` 85→3ms；`gates` 15/0；`smoke` 15/0（backend-flow 203/0/1、plugin-behavior 102/0、capture-host 26/0/1）；GBOOT 增性能回归静态断言、plugin-behavior 增日志增量断言、backend-flow 改按需取证断言。
-- 关联: DEV-NOTES 472；`src/web/public/fx.js`、`index.html`、`plugins/camera-path/index.js`、`src/vrcstatus.js`、`src/web/server.js`、`src/sources/media.js`、`src/pyhelper.js`、`src/pinyin.js`、`src/main.js`、`src/pluginsys/{manager,vrclog}.js`、`src/mocap/service.js`、`src/diagperf.js`、`scripts/checks/*`。
+- 关联: DEV-NOTES 472 / commit `9d87336`；`src/web/public/fx.js`、`index.html`、`plugins/camera-path/index.js`、`src/vrcstatus.js`、`src/web/server.js`、`src/sources/media.js`、`src/pyhelper.js`、`src/pinyin.js`、`src/main.js`、`src/pluginsys/{manager,vrclog}.js`、`src/mocap/service.js`、`src/diagperf.js`、`scripts/checks/*`。
 
 ---
 

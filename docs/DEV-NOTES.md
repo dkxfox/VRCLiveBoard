@@ -1324,7 +1324,7 @@
   - 门禁 `run-gates.ps1 -AllowDirty` → **15 PASS / 0 FAIL**；`smoke.ps1 -Port 19250 -Flow` → **SMOKE 15/0**（backend 200/0/1、plugin-behavior 99/0、capture-host 26/0/1，VRChat 未运行窗口用例 SKIP）。
 - 关联: SESSION 2026-12-19；修改 `mixer-page.js`、`app.js`、`lang.js`、`index.html`、`使用说明.txt`、`frontend-boot.js`。
 
-## 472. 全量性能体检: 空转 CPU 55%→3.3%、启动 10–14s→1–2s、泄漏/阻塞清理(2026-12-20)
+## 472. 全量性能体检: 空转 CPU 55%→3.3%、启动 10–14s→1–2s、泄漏/阻塞清理(2026-12-20, 代码 `9d87336`)
 - 用户: "对软件完整代码进行一次性能检查，检查有无不应该产生的性能占用，未即使释放的资源。优化性能问题，为本次版本更新做准备。反复检查确认问题优化。"
 - 基线(09:16–09:18, 23:41 实例; VRChat 未运行; 4 个数据源全关; camera-path + friend-welcome 启用; 公告板 tab; 动效开):
   - 60s `Get-Process.CPU` 差值: **主进程 10.86% + GPU 20.86% + 渲染 22.89% + utility 0.10%** ≈ **54.8% 单核**; media 明明禁用却常驻 smtc.py(47MB, PID 32036); 主进程句柄 60s +39(后确认主要是相机轮询/探测抖动, 修后稳定)。
