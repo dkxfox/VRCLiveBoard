@@ -702,6 +702,19 @@ async function req(p, opt) { const t = Date.now(); const r = await fetch(BASE + 
     const stValve = JSON.parse((await req('/api/status')).body.toString('utf8'));
     const valveHit = ((stValve.transientQueue || []).filter(function (x) { return x.text === '时间戳远离任何语音窗口的一句'; })[0]) || null;
     ok(!!valveHit, '听写: 过滤后为空 -> 安全阀保留全部(不会再出现\"说完什么都没发\")');    await req('/api/triggers', { method: 'POST', body: JSON.stringify({ enabled: false, asr: { enabled: false } }) });
+    // 语音字幕显示选项(2026-12-22): 原文 / 原文语种 可通过 /api/sources 即时切换并持久化回读(不改 enabled)
+    const cfgLt0 = JSON.parse((await req('/api/config')).body.toString('utf8'));
+    const srcLt0 = (cfgLt0.sources || []).filter(function (x) { return x.id === 'livetranslate'; })[0] || {};
+    const soOrig = !!srcLt0.showOriginal, soLang = !!srcLt0.showLang;
+    const optResp = JSON.parse((await req('/api/sources', { method: 'POST', body: JSON.stringify({ id: 'livetranslate', showOriginal: !soOrig, showLang: !soLang }) })).body.toString('utf8'));
+    const cfgLt1 = JSON.parse((await req('/api/config')).body.toString('utf8'));
+    const srcLt1 = (cfgLt1.sources || []).filter(function (x) { return x.id === 'livetranslate'; })[0] || {};
+    ok(optResp.ok === true && optResp.showOriginal === !soOrig && optResp.showLang === !soLang && srcLt1.showOriginal === !soOrig && srcLt1.showLang === !soLang,
+      '语音字幕显示选项: 显示原文/语种开关即时生效并回读(原文=' + srcLt1.showOriginal + ', 语种=' + srcLt1.showLang + ')');
+    await req('/api/sources', { method: 'POST', body: JSON.stringify({ id: 'livetranslate', showOriginal: soOrig, showLang: soLang }) });
+    const cfgLt2 = JSON.parse((await req('/api/config')).body.toString('utf8'));
+    const srcLt2 = (cfgLt2.sources || []).filter(function (x) { return x.id === 'livetranslate'; })[0] || {};
+    ok(srcLt2.showOriginal === soOrig && srcLt2.showLang === soLang, '语音字幕显示选项: 测试后恢复原值');
     // 动作输出(反向 OSC, F-20260928-01 切片 1): 默认全关 -> 打开 -> 发送 -> 自动复位 -> 限速 -> 一键收干净
     const ac0 = JSON.parse((await req('/api/actions')).body.toString('utf8'));
     ok(!!(ac0.ok === true && ac0.enabled === false), '动作输出: 默认关闭(enabled=' + ac0.enabled + ')');

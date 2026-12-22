@@ -73,6 +73,8 @@
                                           "intervalMs":  1500,
                                           "maxAgeMs":  12000,
                                           "lines":  2,
+                                          "showOriginal":  false,
+                                          "showLang":  false,
                                           "transcriptsDir":  ""
                                       }
                 },

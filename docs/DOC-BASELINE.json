@@ -25,7 +25,9 @@
         "游戏内实际效果",
         "即时刷新",
         "LiveTranslate-stable-Setup.exe",
-        "data\\user_settings.json"
+        "data\\user_settings.json",
+        "开头显示原文语种",
+        "不截断/不丢字"
       ],
       "mustNot": [
         "高级设置 → 安全与权限, 一级密码): 默认档",
@@ -41,7 +43,8 @@
         "多模态视觉模型",
         "好友欢迎 1.4.0",
         "性能体检",
-        "LiveTranslate 1.0.2"
+        "LiveTranslate 1.0.2",
+        "语音字幕显示增强"
       ],
       "mustNot": []
     },
@@ -52,7 +55,8 @@
         "19 PASS / 0 FAIL / 2 SKIP",
         "15 PASS / 0 FAIL",
         "本地 OCR 退役",
-        "LiveTranslate v1.0.2 适配"
+        "LiveTranslate v1.0.2 适配",
+        "语音字幕显示增强"
       ],
       "mustNot": []
     },

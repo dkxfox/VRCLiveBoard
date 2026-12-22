@@ -189,7 +189,13 @@ async function main() {
       if (!mod.createSource) { logger.warn('插件 ' + f + ' 缺少 createSource, 跳过'); continue; }
       let cfg = (config.sources && config.sources[mod.id]) || {};
       // LiveTranslate v1.0.2 数据布局变了(设置/字幕在 <根>/data): 把高级设置里的 liveTranslateDir 一并传给字幕源做路径解析。
-      if (mod.id === 'livetranslate' && config.ocrtl && config.ocrtl.liveTranslateDir) cfg = Object.assign({}, cfg, { liveTranslateDir: String(config.ocrtl.liveTranslateDir) });
+      // 同时带上传给显示层的聊天框上限与界面语言(原文/语种显示用, 均只读不写回用户 config)。
+      if (mod.id === 'livetranslate') {
+        const extra = { lang: String((config.web && config.web.lang) || 'zh-CN') };
+        if (config.ocrtl && config.ocrtl.liveTranslateDir) extra.liveTranslateDir = String(config.ocrtl.liveTranslateDir);
+        if (config.chatbox && config.chatbox.maxChars) extra.maxChars = Number(config.chatbox.maxChars);
+        cfg = Object.assign({}, cfg, extra);
+      }
       const src = mod.createSource(cfg, logger);
       composer.registerSource(src);
       logger.info('插件已加载: ' + f + ' (id=' + src.id + ')');

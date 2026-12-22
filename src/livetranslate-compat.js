@@ -88,8 +88,10 @@ function _rootsFromInput(input) {
 function rootCandidates(opts) {
   const o = _opts(opts);
   let roots = [];
-  if (o.liveTranslateDir) roots = roots.concat(_rootsFromInput(o.liveTranslateDir));
+  // transcriptsDir 比 liveTranslateDir 更具体(可指向另一套字幕目录): 读 transcript_content 时先认它所在根的设置,
+  // 避免本机实际运行的 LiveTranslate 设置把测试/自定义字幕目录的 content 覆盖掉。
   if (o.transcriptsDir) roots = roots.concat(_rootsFromInput(o.transcriptsDir));
+  if (o.liveTranslateDir) roots = roots.concat(_rootsFromInput(o.liveTranslateDir));
   if (!o.noAuto) roots = roots.concat(_discoverAutoRoots(!!o.fresh));
   return _uniq(roots.map(_norm).filter(Boolean)).filter(_isDir);
 }
@@ -177,7 +179,11 @@ function listTranscriptFiles(opts) {
   const o = _opts(opts);
   const want = o.kind || 'translation';
   const content = _settingsContent(o);
-  const explicitDirs = transcriptDirectories(Object.assign({}, o, { noAuto: true }));
+  // transcriptsDir 显式指定且存在时, 文件发现只认它(不从 ocrtl.liveTranslateDir 的根再混入另一套字幕);
+  // 目录尚不存在(如首次配置前)才退回 liveTranslateDir 的根候选。
+  const tdRaw = _norm(o.transcriptsDir);
+  let explicitDirs = transcriptDirectories(Object.assign({}, o, { noAuto: true }));
+  if (tdRaw && _isDir(tdRaw)) explicitDirs = transcriptDirectories(Object.assign({}, o, { liveTranslateDir: '', noAuto: true }));
   function collect(dirs) {
     const files = [];
     for (const dir of dirs) {
@@ -302,6 +308,212 @@ function originalsFromText(text) {
   return parseTranscript(text).filter(function (e) { return e.original && e.original.trim(); });
 }
 
+// ===== 显示选项(2026-12-22): 原文 / 原文语种 / 分条节奏 =====
+const LANG_NAMES = {
+  'zh-CN': {
+    en: '英语', ja: '日语', ko: '韩语', zh: '中文', yue: '粤语', ru: '俄语', fr: '法语', de: '德语', es: '西班牙语', pt: '葡萄牙语', it: '意大利语',
+    ar: '阿拉伯语', th: '泰语', vi: '越南语', id: '印尼语', ms: '马来语', hi: '印地语', tr: '土耳其语', nl: '荷兰语', pl: '波兰语', uk: '乌克兰语',
+    sv: '瑞典语', cs: '捷克语', el: '希腊语', he: '希伯来语', fa: '波斯语', ro: '罗马尼亚语', hu: '匈牙利语', fi: '芬兰语', da: '丹麦语', no: '挪威语',
+    bg: '保加利亚语', ca: '加泰罗尼亚语', ta: '泰米尔语', te: '泰卢固语', ur: '乌尔都语', bn: '孟加拉语', sw: '斯瓦希里语', km: '高棉语', lo: '老挝语',
+    my: '缅甸语', mn: '蒙古语', kk: '哈萨克语', uz: '乌兹别克语', ka: '格鲁吉亚语', hy: '亚美尼亚语'
+  },
+  'zh-TW': {
+    en: '英語', ja: '日語', ko: '韓語', zh: '中文', yue: '粵語', ru: '俄語', fr: '法語', de: '德語', es: '西班牙語', pt: '葡萄牙語', it: '義大利語',
+    ar: '阿拉伯語', th: '泰語', vi: '越南語', id: '印尼語', ms: '馬來語', hi: '印地語', tr: '土耳其語', nl: '荷蘭語', pl: '波蘭語', uk: '烏克蘭語',
+    sv: '瑞典語', cs: '捷克語', el: '希臘語', he: '希伯來語', fa: '波斯語', ro: '羅馬尼亞語', hu: '匈牙利語', fi: '芬蘭語', da: '丹麥語', no: '挪威語',
+    bg: '保加利亞語', ca: '加泰隆尼亞語', ta: '坦米爾語', te: '泰盧固語', ur: '烏爾都語', bn: '孟加拉語', sw: '斯瓦希里語', km: '高棉語', lo: '寮語',
+    my: '緬甸語', mn: '蒙古語', kk: '哈薩克語', uz: '烏茲別克語', ka: '喬治亞語', hy: '亞美尼亞語'
+  },
+  en: {
+    en: 'English', ja: 'Japanese', ko: 'Korean', zh: 'Chinese', yue: 'Cantonese', ru: 'Russian', fr: 'French', de: 'German', es: 'Spanish', pt: 'Portuguese',
+    it: 'Italian', ar: 'Arabic', th: 'Thai', vi: 'Vietnamese', id: 'Indonesian', ms: 'Malay', hi: 'Hindi', tr: 'Turkish', nl: 'Dutch', pl: 'Polish',
+    uk: 'Ukrainian', sv: 'Swedish', cs: 'Czech', el: 'Greek', he: 'Hebrew', fa: 'Persian', ro: 'Romanian', hu: 'Hungarian', fi: 'Finnish', da: 'Danish',
+    no: 'Norwegian', bg: 'Bulgarian', ca: 'Catalan', ta: 'Tamil', te: 'Telugu', ur: 'Urdu', bn: 'Bengali', sw: 'Swahili', km: 'Khmer', lo: 'Lao',
+    my: 'Burmese', mn: 'Mongolian', kk: 'Kazakh', uz: 'Uzbek', ka: 'Georgian', hy: 'Armenian'
+  }
+};
+function _uiLang(lang) {
+  const s = String(lang || '').toLowerCase();
+  if (s.indexOf('en') === 0) return 'en';
+  if (s.indexOf('tw') >= 0 || s.indexOf('hant') >= 0 || s.indexOf('hk') >= 0 || s.indexOf('mo') >= 0) return 'zh-TW';
+  return 'zh-CN';
+}
+function normalizeLang(code) {
+  const s = String(code || '').trim().toLowerCase().replace(/_/g, '-');
+  const base = s.split('-')[0];
+  const alias = {
+    cmn: 'zh', zho: 'zh', chi: 'zh', chs: 'zh', cht: 'zh', 'zh-cn': 'zh', 'zh-tw': 'zh', 'zh-hans': 'zh', 'zh-hant': 'zh', mandarin: 'zh',
+    yue: 'yue', cantonese: 'yue', jp: 'ja', jpn: 'ja', japanese: 'ja', eng: 'en', english: 'en', kr: 'ko', kor: 'ko', korean: 'ko',
+    rus: 'ru', russian: 'ru', fra: 'fr', fre: 'fr', french: 'fr', deu: 'de', ger: 'de', german: 'de', spa: 'es', spanish: 'es',
+    por: 'pt', portuguese: 'pt', ita: 'it', italian: 'it', ara: 'ar', arabic: 'ar', tha: 'th', thai: 'th', vie: 'vi', vietnamese: 'vi',
+    ind: 'id', indonesian: 'id', msa: 'ms', malay: 'ms', hin: 'hi', hindi: 'hi', tur: 'tr', turkish: 'tr', nld: 'nl', dut: 'nl', dutch: 'nl',
+    pol: 'pl', polish: 'pl', ukr: 'uk', ukrainian: 'uk', swe: 'sv', swedish: 'sv', ces: 'cs', cze: 'cs', czech: 'cs', ell: 'el', gre: 'el', greek: 'el',
+    heb: 'he', hebrew: 'he', fas: 'fa', per: 'fa', persian: 'fa', ron: 'ro', rum: 'ro', romanian: 'ro', hun: 'hu', hungarian: 'hu',
+    fin: 'fi', finnish: 'fi', dan: 'da', danish: 'da', nor: 'no', norwegian: 'no', bul: 'bg', bulgarian: 'bg'
+  };
+  return alias[s] || alias[base] || base;
+}
+function languageLabel(code, uiLang) {
+  const c = normalizeLang(code);
+  const table = LANG_NAMES[_uiLang(uiLang)] || LANG_NAMES['zh-CN'];
+  if (table[c]) return table[c];
+  const base = c.split('-')[0];
+  if (table[base]) return table[base];
+  const fallback = _uiLang(uiLang) === 'en' ? 'Unknown' : (_uiLang(uiLang) === 'zh-TW' ? '未知' : '未知');
+  return c && c !== 'und' && c !== 'unknown' ? c.toUpperCase() : fallback;
+}
+// 无 LiveTranslate 语言元数据时的兜底: 按文字脚本判常见语言; 明确配置了 asr_language 时优先用它。
+function detectLanguage(text, hint) {
+  const s = String(text || '');
+  const h = normalizeLang(hint);
+  const hasHint = !!(h && h !== 'auto' && h !== 'none' && h !== 'und');
+  if (/[\u3040-\u30ff\u31f0-\u31ff]/.test(s)) return 'ja';
+  if (/[\uac00-\ud7af\u1100-\u11ff]/.test(s)) return 'ko';
+  // 汉字在日/韩/中/粤都可能出现; 用户明确固定了 asr_language 时优先用配置(旧版仅译文文件/无 DB 兜底时尤其重要), auto 才判中文。
+  if (/[\u4e00-\u9fff]/.test(s)) return hasHint ? h : 'zh';
+  if (/[\u0400-\u04ff]/.test(s)) return hasHint ? h : 'ru';
+  if (/[\u0600-\u06ff]/.test(s)) return hasHint ? h : 'ar';
+  if (/[\u0590-\u05ff]/.test(s)) return hasHint ? h : 'he';
+  if (/[\u0e00-\u0e7f]/.test(s)) return hasHint ? h : 'th';
+  if (/[\u0900-\u097f]/.test(s)) return hasHint ? h : 'hi';
+  if (/[\u0370-\u03ff]/.test(s)) return hasHint ? h : 'el';
+  if (/[A-Za-z\u00c0-\u024f]/.test(s)) return (hasHint && !/^en/.test(h)) ? h : 'en';
+  return hasHint ? h : 'und';
+}
+// 读 LiveTranslate v1.0.2 的 transcripts.db(只读)拿每条原文的识别语种; 比脚本兜底准(如粤语 yue / 日英混说)。
+// 读不到/数据库被锁/旧版无库 -> 返回空表, 调用方退回 detectLanguage。按 DB+WAL 的 mtime/size 缓存。
+let langMapCache = { dir: '', sig: '', map: null };
+function readLanguageMap(dir) {
+  const d = _norm(dir);
+  if (!d) return {};
+  const dbFile = path.join(d, 'transcripts.db');
+  let sig = '';
+  try {
+    const st = fs.statSync(dbFile);
+    let walSig = '';
+    try { const ws = fs.statSync(dbFile + '-wal'); walSig = ws.mtimeMs + ':' + ws.size; } catch (e) {}
+    sig = st.mtimeMs + ':' + st.size + '|' + walSig;
+  } catch (e) { return {}; }
+  if (langMapCache.dir === d && langMapCache.sig === sig && langMapCache.map) return langMapCache.map;
+  const map = {};
+  try {
+    const { DatabaseSync } = require('node:sqlite');
+    const db = new DatabaseSync(dbFile, { readOnly: true });
+    try {
+      const rows = db.prepare('SELECT lang, ts, original, translation FROM entries ORDER BY ts DESC LIMIT 600').all();
+      for (const r of rows) {
+        const lang = normalizeLang(r.lang);
+        const o = String(r.original || '').trim();
+        const t = String(r.translation || '').trim();
+        if (!lang || (!o && !t)) continue;
+        const dd = new Date(Number(r.ts) * 1000);
+        if (!isFinite(dd.getTime())) continue;
+        const hh = ('0' + dd.getHours()).slice(-2) + ':' + ('0' + dd.getMinutes()).slice(-2) + ':' + ('0' + dd.getSeconds()).slice(-2);
+        if (o) {
+          map[hh + '|' + o] = lang;
+          if (!map['orig|' + o]) map['orig|' + o] = lang;
+        }
+        if (t && !map[hh + '|' + t]) map[hh + '|' + t] = lang;
+      }
+    } finally { try { db.close(); } catch (e) {} }
+  } catch (e) {}
+  langMapCache = { dir: d, sig: sig, map: map };
+  return map;
+}
+
+// 把一条内容按聊天框上限切成多条(不截断/不丢字):
+//  - 整条能放进 maxChars/maxLines 时不拆, 即使超过 softChars;
+//  - 太长才按 softChars(默认 80)优先在句末/逗号/空格处拆; 无标点长词才硬拆;
+//  - 再按 softChars + maxLines 装条; 非空白字符全部保留。
+function chunkChatText(text, opts) {
+  const o = opts || {};
+  const maxChars = Math.max(16, Math.min(400, Number(o.maxChars) || 144));
+  const maxLines = Math.max(2, Math.min(30, Number(o.maxLines) || 9));
+  const softChars = Math.max(16, Math.min(maxChars, Number(o.softChars) || 80));
+  const src = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/[ \t]+$/gm, '');
+  if (!src.trim()) return [];
+  const allLines = src.split('\n');
+  if (Array.from(src).length <= maxChars && allLines.length <= maxLines) return [src];
+  function splitLongLine(line, target) {
+    const cps = Array.from(line);
+    if (cps.length <= target) return [line];
+    const parts = [];
+    let i = 0;
+    while (cps.length - i > target) {
+      const end = i + target;
+      let best = -1;
+      const floor = i + Math.max(1, Math.floor(target * 0.45));
+      for (let j = end; j > floor; j--) {
+        const ch = cps[j - 1];
+        if (/[。！？!?；;，,、：:…]/.test(ch) || (ch === '.' && (j >= cps.length || /\s/.test(cps[j] || '')))) { best = j; break; }
+      }
+      if (best < 0) {
+        for (let j = end; j > floor; j--) { if (/\s/.test(cps[j - 1])) { best = j; break; } }
+      }
+      if (best <= i) best = end;
+      let piece = cps.slice(i, best).join('').replace(/\s+$/, '');
+      if (piece) parts.push(piece);
+      i = best;
+      while (i < cps.length && /\s/.test(cps[i])) i++;
+    }
+    let tail = cps.slice(i).join('').replace(/^\s+/, '');
+    if (tail) parts.push(tail);
+    return parts.length ? parts : [''];
+  }
+  const units = [];
+  for (const line of allLines) {
+    if (!line) { units.push(''); continue; }
+    for (const p of splitLongLine(line, softChars)) units.push(p);
+  }
+  const chunks = [];
+  let cur = [], curChars = 0;
+  function flush() {
+    if (!cur.length) return;
+    const t = cur.join('\n').replace(/^\n+|\n+$/g, '');
+    if (t) chunks.push(t);
+    cur = []; curChars = 0;
+  }
+  for (const u of units) {
+    const ul = Array.from(u).length;
+    if (cur.length && (curChars + 1 + ul > softChars || cur.length + 1 > maxLines)) flush();
+    // 空行不单独成块; 作为行间空行保留(在中间时)
+    if (!u && !cur.length) continue;
+    cur.push(u);
+    curChars += (cur.length > 1 ? 1 : 0) + ul;
+  }
+  flush();
+  return chunks.length ? chunks : [src];
+}
+
+// 每条停留时长: 基础 1 秒 + 50ms/字; 短条不低于 minHoldMs, 长条封顶 maxHoldMs;
+// 队列里还有待显示内容时加速(1 条 0.8×, >4 条 0.65×), 尽量跟上但不丢条。
+function holdMsFor(text, backlog, opts) {
+  const o = opts || {};
+  const n = Array.from(String(text || '')).length;
+  const lo = Math.max(0, o.minHoldMs != null ? Number(o.minHoldMs) : 1500);
+  const hi = Math.max(lo, o.maxHoldMs != null ? Number(o.maxHoldMs) : 6500);
+  let ms = 1000 + n * 50;
+  const b = Number(backlog) || 0;
+  if (b > 4) ms *= 0.65; else if (b > 1) ms *= 0.8;
+  return Math.min(hi, Math.max(lo, Math.round(ms)));
+}
+
+function formatTranscriptEntry(e, opts) {
+  const o = opts || {};
+  const orig = String((e && e.original) || '').trim();
+  const trans = String((e && e.translation) || '').trim();
+  const showOriginal = !!o.showOriginal;
+  if (!trans && !showOriginal) return '';
+  if (!orig && !trans) return '';
+  let prefix = '';
+  if (o.showLang) {
+    const lang = (e && e.lang) || detectLanguage(orig || trans, o.hint);
+    prefix = '[' + languageLabel(lang, o.uiLang) + '] ';
+  }
+  if (showOriginal && orig) return prefix + orig + (trans ? '\n→ ' + trans : '');
+  return prefix + (trans || orig);
+}
+
 function diagnostics(opts) {
   const o = _opts(opts);
   const dirs = transcriptDirectories(o);
@@ -316,12 +528,14 @@ function diagnostics(opts) {
   return { dirs: dirs, files: files, settings: loadSettings(o) };
 }
 
-function _resetAutoCacheForTest() { autoCache = { at: 0, roots: null }; contentCache = { at: 0, key: '', value: 'both' }; }
+function _resetAutoCacheForTest() { autoCache = { at: 0, roots: null }; contentCache = { at: 0, key: '', value: 'both' }; langMapCache = { dir: '', sig: '', map: null }; }
 
 module.exports = {
   releaseVersion, rootCandidates, loadSettings, modelFromSettings,
   transcriptDirectories, fileKind, listTranscriptFiles, newestTranscript,
   readTail, parseTranscript, translationsFromText, originalsFromText, diagnostics,
   contentMode: _settingsContent,
+  normalizeLang, languageLabel, detectLanguage, readLanguageMap,
+  chunkChatText, holdMsFor, formatTranscriptEntry,
   _resetAutoCacheForTest
 };

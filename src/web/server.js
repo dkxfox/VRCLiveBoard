@@ -375,7 +375,11 @@ function effPluginSec() {
     return json(res, 200, Object.assign({ vrcOn: composer.vrcOn, vrc: composer.vrcInfo, time: Date.now() }, composer.status()));
   });
   on('GET', '/api/config', function (req, res, url) {
-    const srcs = composer.sources.map(function (s) { return { id: s.id, enabled: s.enabled, priority: s.priority, intervalMs: s.intervalMs }; });
+    const srcs = composer.sources.map(function (s) {
+      const o = { id: s.id, enabled: s.enabled, priority: s.priority, intervalMs: s.intervalMs };
+      if (s.id === 'livetranslate') { o.showOriginal = !!s.showOriginal; o.showLang = !!s.showLang; }
+      return o;
+    });
     let autostart = !!rootConfig.autostart;
     try { autostart = isEnabled(); } catch(e){noteFail('/api/config',e);}
     const v = (rootConfig.ocrtl && rootConfig.ocrtl.vision) || {};
@@ -915,6 +919,10 @@ function effPluginSec() {
         const allowed = ['zh-CN', 'zh-TW', 'en'];
         if (allowed.indexOf(o.lang) < 0) return json(res, 400, { ok: false, error: '不支持的语言' });
         rootConfig.web.lang = o.lang;
+        try {
+          const lsrc = composer.sources.find(function (s) { return s.id === 'livetranslate'; });
+          if (lsrc && typeof lsrc.setOptions === 'function') lsrc.setOptions({ lang: o.lang });
+        } catch (e) {}
         persist();
         return json(res, 200, { ok: true });
       } catch (e) { return json(res, 400, { ok: false, error: String(e.message) }); }
@@ -1550,8 +1558,19 @@ if (rootConfig.sources[src.id]) rootConfig.sources[src.id].enabled = !!o.enabled
           rootConfig.sources = rootConfig.sources || {};
           if (rootConfig.sources[src.id]) rootConfig.sources[src.id].priority = p;
         }
+        // LiveTranslate 语音字幕显示选项(2026-12-22): 原文 / 原文语种。即时作用于字幕源, 同时持久化到 config.json。
+        let ltDisplay = null;
+        if (src.id === 'livetranslate') {
+          rootConfig.sources = rootConfig.sources || {};
+          rootConfig.sources.livetranslate = rootConfig.sources.livetranslate || {};
+          const patch = {};
+          if (o.showOriginal !== undefined) { src.showOriginal = !!o.showOriginal; rootConfig.sources.livetranslate.showOriginal = !!o.showOriginal; patch.showOriginal = !!o.showOriginal; }
+          if (o.showLang !== undefined) { src.showLang = !!o.showLang; rootConfig.sources.livetranslate.showLang = !!o.showLang; patch.showLang = !!o.showLang; }
+          if (Object.keys(patch).length && typeof src.setOptions === 'function') src.setOptions(patch);
+          ltDisplay = { showOriginal: !!src.showOriginal, showLang: !!src.showLang };
+        }
         persist();
-        return json(res, 200, { ok: true, id: src.id, enabled: src.enabled, priority: src.priority });
+        return json(res, 200, Object.assign({ ok: true, id: src.id, enabled: src.enabled, priority: src.priority }, ltDisplay || {}));
       } catch (e) { return json(res, 400, { ok: false, error: String(e.message) }); }
     });
   });

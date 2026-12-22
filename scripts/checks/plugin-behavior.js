@@ -486,13 +486,20 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
       ok(tr === '你好世界\n第二句', 'LiveTranslate v1.0.2: both 块只取 -> 译文, 未翻译的原文件不混进字幕(实得 ' + JSON.stringify(tr) + ')');
       const origs = ltc.originalsFromText(block);
       ok(origs.length === 3 && origs[0].original === 'Hello world' && origs[2].translation === '第二句', 'LiveTranslate v1.0.2: 原文块解析出 3 条原文');
-      const srcNew = ltPlugin.createSource({ enabled: true, transcriptsDir: trDir, liveTranslateDir: root, maxAgeMs: 3600000, lines: 2 }, { info: function () {}, warn: function () {} });
-      ok(srcNew.getText({ vars: {} }) === '你好世界\n第二句', 'LiveTranslate v1.0.2: 语音字幕源能从按天 both 文件取最近 2 条译文');
+      const srcNew = ltPlugin.createSource({ enabled: true, transcriptsDir: trDir, liveTranslateDir: root, maxAgeMs: 3600000, lines: 2, minHoldMs: 0, maxHoldMs: 0 }, { info: function () {}, warn: function () {} });
+      const sn1 = srcNew.getText({ vars: {} });
+      ok(sn1 === '你好世界', 'LiveTranslate v1.0.2: 语音字幕源能从按天 both 文件取最近译文第 1 条(单条节奏, 不重复旧行)');
+      srcNew.onSent(sn1);
+      const sn2 = srcNew.getText({ vars: {} });
+      ok(sn2 === '第二句', 'LiveTranslate v1.0.2: 语音字幕源按队列继续显示第 2 条译文');
       const oldDir = path.join(base, 'old');
       fs.mkdirSync(oldDir, { recursive: true });
       fs.writeFileSync(path.join(oldDir, 'livetrans_20261222_120000_translation.txt'), '# Session started at 2026-12-22 12:00:00\n[12:00:01] 旧版译文一\n[12:00:05] 旧版译文二\n', 'utf8');
-      const srcOld = ltPlugin.createSource({ enabled: true, transcriptsDir: oldDir, maxAgeMs: 3600000, lines: 2 }, { info: function () {}, warn: function () {} });
-      ok(srcOld.getText({ vars: {} }) === '旧版译文一\n旧版译文二', 'LiveTranslate 旧版 _translation.txt 仍兼容');
+      const srcOld = ltPlugin.createSource({ enabled: true, transcriptsDir: oldDir, maxAgeMs: 3600000, lines: 2, minHoldMs: 0, maxHoldMs: 0 }, { info: function () {}, warn: function () {} });
+      const so1 = srcOld.getText({ vars: {} });
+      ok(so1 === '旧版译文一', 'LiveTranslate 旧版 _translation.txt 第 1 条仍兼容');
+      srcOld.onSent(so1);
+      ok(srcOld.getText({ vars: {} }) === '旧版译文二', 'LiveTranslate 旧版 _translation.txt 第 2 条仍兼容');
       const d = new Dictation({ projectDir: ROOT, config: { enabled: true, engine: 'livetranslate', transcriptsDir: trDir, mineOnly: false }, logger: { info: function () {}, warn: function () {} } });
       d.warmup();
       ok(d.available && d.ready && /livetrans_2026-12-22\.txt\)$/.test(d.recognizer || ''), '听写: v1.0.2 按天 TXT 被识别为原文来源(' + d.recognizer + ')');
@@ -513,8 +520,11 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
       d2.warmup();
       ok(d2.available === false, '听写: 仅译文模式不会把译文当原文(不可用并给出设置提示)');
       d2.close();
-      const srcTr = ltPlugin.createSource({ enabled: true, liveTranslateDir: rootTr, maxAgeMs: 3600000, lines: 2 }, { info: function () {}, warn: function () {} });
-      ok(srcTr.getText({ vars: {} }) === '仅译文一\n仅译文二', '语音字幕源: v1.0.2 仅译文 TXT 也能读出译文');
+      const srcTr = ltPlugin.createSource({ enabled: true, liveTranslateDir: rootTr, maxAgeMs: 3600000, lines: 2, minHoldMs: 0, maxHoldMs: 0 }, { info: function () {}, warn: function () {} });
+      const st1 = srcTr.getText({ vars: {} });
+      ok(st1 === '仅译文一', '语音字幕源: v1.0.2 仅译文 TXT 也能读出第 1 条译文');
+      srcTr.onSent(st1);
+      ok(srcTr.getText({ vars: {} }) === '仅译文二', '语音字幕源: v1.0.2 仅译文 TXT 按队列读出第 2 条');
       // 自动发现: 配置路径失效时, 能找到 %LOCALAPPDATA%\LiveTranslate\data 的默认安装版
       const laBase = path.join(base, 'localappdata');
       const laRoot = path.join(laBase, 'LiveTranslate');
@@ -535,6 +545,111 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
       ltc._resetAutoCacheForTest();
     }
   } catch (e) { ok(false, 'LiveTranslate v1.0.2 兼容断言异常: ' + e.message); }
+
+  // ===== 语音字幕显示选项/节奏(2026-12-22) =====
+  // 可选显示原文 + 开头标原文语种; 长内容自动分条, 每条按字数停留; 队列按 onSent 回执推进, 抢占/突发不丢条。
+  try {
+    const os3 = require('os');
+    const ltc2 = require(path.join(ROOT, 'src', 'livetranslate-compat.js'));
+    const ltPlugin2 = require(path.join(ROOT, 'plugins', 'livetranslate.js'));
+    const { Composer } = require(path.join(ROOT, 'src', 'composer.js'));
+    const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    const nz = function (s) { return String(s).replace(/\s+/g, ''); };
+    ok(ltc2.languageLabel('en', 'zh-CN') === '英语' && ltc2.languageLabel('yue', 'zh-TW') === '粵語' && ltc2.languageLabel('ja', 'en') === 'Japanese', '显示选项: 原文语种三语标签(zh-CN/zh-TW/en)');
+    ok(ltc2.detectLanguage('Hello there') === 'en' && ltc2.detectLanguage('こんにちは') === 'ja' && ltc2.detectLanguage('北院慢的吗。') === 'zh' && ltc2.detectLanguage('Bonjour', 'fr') === 'fr' && ltc2.detectLanguage('Привет') === 'ru', '显示选项: 无语言元数据时的脚本/配置兜底');
+    ok(ltc2.formatTranscriptEntry({ original: 'I saw it my Lord.', translation: '我看到了，大人。', lang: 'en' }, { showOriginal: true, showLang: true, uiLang: 'zh-CN' }) === '[英语] I saw it my Lord.\n→ 我看到了，大人。', '显示选项: 原文在上/译文在下(→), 开头带语种');
+    ok(ltc2.formatTranscriptEntry({ original: 'I saw it my Lord.', translation: '我看到了，大人。', lang: 'en' }, { showOriginal: false, showLang: true, uiLang: 'zh-CN' }) === '[英语] 我看到了，大人。', '显示选项: 不开原文时也能只在开头标原文语种');
+    ok(ltc2.formatTranscriptEntry({ original: '北院慢的吗。', translation: '', lang: 'zh' }, { showOriginal: true, showLang: true, uiLang: 'zh-CN' }) === '[中文] 北院慢的吗。' && ltc2.formatTranscriptEntry({ original: '北院慢的吗。', translation: '', lang: 'zh' }, { showOriginal: false }) === '', '显示选项: 未翻译的原文在"显示原文"时保留, 关闭时仍跳过');
+    const longOrig = 'This is a very long original sentence, with many words and several commas, that needs to be split across more than one chatbox bubble because it is simply too long for a single one.';
+    const longTrans = '这是一条很长的译文，包含很多内容，需要拆成多条消息来显示，确保聊天框不会截断任何文字，也不会漏掉任何一句。';
+    const longFull = ltc2.formatTranscriptEntry({ original: longOrig, translation: longTrans, lang: 'en' }, { showOriginal: true, showLang: true, uiLang: 'zh-CN' });
+    const longChunks = ltc2.chunkChatText(longFull, { maxChars: 144, maxLines: 9, softChars: 80 });
+    ok(longChunks.length >= 3 && longChunks.every(function (c) { return Array.from(c).length <= 144 && c.split('\n').length <= 9; }), '显示选项: 超长原文+译文自动拆成多条(每屏 ≤144 字 / ≤9 行, 实际 ' + longChunks.length + ' 条)');
+    ok(nz(longChunks.join('')) === nz(longFull), '显示选项: 分条后非空白字符 100% 保留(不截断/不丢字)');
+    const holdShort = ltc2.holdMsFor('短句', 0, { minHoldMs: 1500, maxHoldMs: 6500 });
+    const holdLong = ltc2.holdMsFor('长'.repeat(60), 0, { minHoldMs: 1500, maxHoldMs: 6500 });
+    const holdBacklog = ltc2.holdMsFor('长'.repeat(60), 6, { minHoldMs: 1500, maxHoldMs: 6500 });
+    ok(holdShort === 1500 && holdLong > holdShort && holdLong <= 6500 && holdBacklog < holdLong && holdBacklog >= 1500, '显示节奏: 按字数停留(1s+50ms/字, 1.5–6.5s), 积压时自动加速');
+    const base2 = fs.mkdtempSync(path.join(os3.tmpdir(), 'vrcb-lt-display-'));
+    try {
+      // 语种优先读 LiveTranslate transcripts.db 的每条 lang(只读); 造 yue 行验证(脚本兜底会把汉字判成 zh)
+      const dir2 = path.join(base2, 'data', 'transcripts'); fs.mkdirSync(dir2, { recursive: true });
+      const now2 = new Date(); const sec2 = Math.floor(now2.getTime() / 1000); const hh2 = function (n) { return ('0' + n).slice(-2); };
+      const stamp2 = hh2(now2.getHours()) + ':' + hh2(now2.getMinutes()) + ':' + hh2(now2.getSeconds());
+      try {
+        const { DatabaseSync } = require('node:sqlite');
+        const db = new DatabaseSync(path.join(dir2, 'transcripts.db'));
+        db.exec('CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, session TEXT, ts REAL, dur REAL, lang TEXT, original TEXT, translation TEXT)');
+        db.prepare('INSERT INTO entries (session,ts,dur,lang,original,translation) VALUES (?,?,?,?,?,?)').run('s', sec2, 1, 'yue', '唔该晒，呢度好好食。', '谢谢，这里很好吃。');
+        db.close();
+      } catch (e) { ok(false, '显示选项: 无法创建测试用 transcripts.db: ' + e.message); }
+      const file2 = path.join(dir2, 'livetrans_2026-12-22.txt');
+      fs.writeFileSync(file2, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const mk = function (extra) { return ltPlugin2.createSource(Object.assign({ enabled: true, transcriptsDir: dir2, lang: 'zh-CN', maxAgeMs: 60000, softChars: 80, maxChars: 144, intervalMs: 1 }, extra), { info: function () {}, warn: function () {} }); };
+      const sManual = mk({ showOriginal: true, showLang: true, minHoldMs: 60, maxHoldMs: 60, lines: 2 });
+      ok(sManual.getText({}) === null, '显示队列: 仅有日期头时无内容');
+      fs.appendFileSync(file2, '[' + stamp2 + '] 唔该晒，呢度好好食。\n  -> 谢谢，这里很好吃。\n\n[' + stamp2 + '] I saw it my Lord.\n  -> 我看到了，大人。\n\n[' + stamp2 + '] 北院慢的吗。\n\n', 'utf8');
+      const m1 = sManual.getText({});
+      ok(m1 === '[粤语] 唔该晒，呢度好好食。\n→ 谢谢，这里很好吃。', '显示队列: 从 LiveTranslate DB 读到 yue → [粤语](脚本兜底会误判为中文) 实得 ' + JSON.stringify(m1));
+      ok(sManual.getText({}) === m1 && sManual.getText({}) === m1, '显示队列: 未收到发送回执(onSent)前重复轮询不推进, 防高优先级提示抢占丢条');
+      sManual.onSent(m1);
+      ok(sManual.getText({}) === m1, '显示节奏: onSent 后未到停留时间仍保持当前条');
+      await sleep(80);
+      const m2 = sManual.getText({});
+      ok(m2 === '[英语] I saw it my Lord.\n→ 我看到了，大人。', '显示队列: 停留结束按顺序切到下一条(英文原文+译文) 实得 ' + JSON.stringify(m2));
+      sManual.onSent(m2); await sleep(80);
+      const m3 = sManual.getText({});
+      ok(m3 === '[中文] 北院慢的吗。', '显示队列: 未翻译的原文在"显示原文"下作为独立一条补上(不落下) 实得 ' + JSON.stringify(m3));
+      sManual.onSent(m3); await sleep(80);
+      ok(sManual.getText({}) === null, '显示队列: 全部展示完且无新内容时不再重复发旧条');
+
+      // 与真实 Composer 联调: 突发多条 + 未翻译原文 + 超长分条 + onSent 钩子; 全量不丢
+      const dir3 = path.join(base2, 'data3', 'transcripts'); fs.mkdirSync(dir3, { recursive: true });
+      const file3 = path.join(dir3, 'livetrans_2026-12-22.txt');
+      fs.writeFileSync(file3, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const sender = [];
+      const s3 = ltPlugin2.createSource({ enabled: true, transcriptsDir: dir3, lang: 'zh-CN', showOriginal: true, showLang: true, maxAgeMs: 60000, softChars: 80, maxChars: 144, lines: 2, minHoldMs: 0, maxHoldMs: 0, intervalMs: 1 }, { info: function () {}, warn: function () {} });
+      const comp = new Composer({ osc: { sendChatbox: function (t) { sender.push(t); return true; } }, logger: { info: function () {}, warn: function () {} }, maxChars: 144, minSendIntervalMs: 1 });
+      comp.registerSource(s3);
+      await comp.tick();
+      const block2 = function (o, t2) { return '[' + stamp2 + '] ' + o + '\n  -> ' + t2 + '\n\n'; };
+      fs.appendFileSync(file3, block2('I saw it my Lord.', '我看到了，大人。') + '[' + stamp2 + '] 北院慢的吗。\n\n' + block2(longOrig, longTrans) + block2('We cannot lose.', '我们不能输。'), 'utf8');
+      for (let i = 0; i < 80 && !(sender.length >= 5 && !s3._debug().current && s3._debug().queued === 0); i++) { await comp.tick(); await sleep(3); }
+      const expectedLong = ltc2.formatTranscriptEntry({ original: longOrig, translation: longTrans, lang: 'en' }, { showOriginal: true, showLang: true, uiLang: 'zh-CN' });
+      const expectedLongChunks = ltc2.chunkChatText(expectedLong, { maxChars: 144, maxLines: 9, softChars: 80 });
+      const expectedAll = ['[英语] I saw it my Lord.\n→ 我看到了，大人。', '[中文] 北院慢的吗。'].concat(expectedLongChunks).concat(['[英语] We cannot lose.\n→ 我们不能输。']);
+      ok(sender.length === expectedAll.length && sender.every(function (x, i) { return x === expectedAll[i]; }), 'Composer 联调: 突发 4 条(含未翻译原文+超长条拆 ' + expectedLongChunks.length + ' 片)按顺序全量发出, 实发 ' + sender.length + ' / 期望 ' + expectedAll.length);
+      ok(sender.every(function (x) { return Array.from(x).length <= 144 && x.split('\n').length <= 9; }) && nz(sender.slice(2, 2 + expectedLongChunks.length).join('')) === nz(expectedLong), 'Composer 联调: 长条分片后拼接无缺字、每片不超聊天框上限');
+      ok(sender.join('\n').split('I saw it my Lord.').length === 2 && sender.join('\n').split('我们不能输。').length === 2, 'Composer 联调: 每条只显示一次(不再滑窗重复旧行)且尾条也送达');
+
+      // 切换显示选项立即生效(重排当前条, 不另开/不重复旧条)
+      const dir4 = path.join(base2, 'data4', 'transcripts'); fs.mkdirSync(dir4, { recursive: true });
+      const file4 = path.join(dir4, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file4, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const sender4 = [];
+      const s4 = ltPlugin2.createSource({ enabled: true, transcriptsDir: dir4, lang: 'zh-CN', showOriginal: false, showLang: false, maxAgeMs: 60000, lines: 2, minHoldMs: 5000, maxHoldMs: 5000, intervalMs: 1 }, { info: function () {}, warn: function () {} });
+      const comp4 = new Composer({ osc: { sendChatbox: function (t) { sender4.push(t); return true; } }, logger: { info: function () {}, warn: function () {} }, maxChars: 144, minSendIntervalMs: 1 });
+      comp4.registerSource(s4); await comp4.tick();
+      fs.appendFileSync(file4, '[' + stamp2 + '] Hello there.\n  -> 你好呀。\n\n', 'utf8');
+      await sleep(5); await comp4.tick(); await sleep(5); await comp4.tick();
+      ok(sender4[sender4.length - 1] === '你好呀。', '显示选项切换: 默认只显示译文');
+      s4.setOptions({ showOriginal: true, showLang: true }); await sleep(5); await comp4.tick(); await sleep(5); await comp4.tick();
+      ok(sender4[sender4.length - 1] === '[英语] Hello there.\n→ 你好呀。', '显示选项切换: 开启原文+语种后当前条立即重发新格式(实得 ' + JSON.stringify(sender4[sender4.length - 1]) + ')');
+      s4.setOptions({ showLang: false }); await sleep(5); await comp4.tick(); await sleep(5); await comp4.tick();
+      ok(sender4[sender4.length - 1] === 'Hello there.\n→ 你好呀。', '显示选项切换: 关闭语种前缀即时生效且不丢原文/译文');
+
+      // 连续两条完全相同: composer 对相同文本不重发/不回调 onSent, 队列也不能卡死
+      const dir5 = path.join(base2, 'data5', 'transcripts'); fs.mkdirSync(dir5, { recursive: true });
+      const file5 = path.join(dir5, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file5, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const sender5 = [];
+      const s5 = ltPlugin2.createSource({ enabled: true, transcriptsDir: dir5, lang: 'zh-CN', showOriginal: false, showLang: false, maxAgeMs: 60000, lines: 2, minHoldMs: 0, maxHoldMs: 0, intervalMs: 1 }, { info: function () {}, warn: function () {} });
+      const comp5 = new Composer({ osc: { sendChatbox: function (t) { sender5.push(t); return true; } }, logger: { info: function () {}, warn: function () {} }, maxChars: 144, minSendIntervalMs: 1 });
+      comp5.registerSource(s5); await comp5.tick();
+      fs.appendFileSync(file5, '[' + stamp2 + '] Repeat me.\n  -> 重复。\n\n[' + stamp2 + '] Repeat me.\n  -> 重复。\n\n', 'utf8');
+      await sleep(5); await comp5.tick();
+      for (let i = 0; i < 20 && (s5._debug().current || s5._debug().queued); i++) { await sleep(3); await comp5.tick(); }
+      ok(sender5.length === 1 && sender5[0] === '重复。' && !s5._debug().current && s5._debug().queued === 0, '显示队列: 连续相同文本(composer 去重不重发)也不会卡住队列');
+    } finally { fs.rmSync(base2, { recursive: true, force: true }); ltc2._resetAutoCacheForTest(); }
+  } catch (e) { ok(false, '语音字幕显示选项/节奏断言异常: ' + ((e && e.stack) || e)); }
 
   console.log('[plugin-behavior] pass=' + pass + ' fail=' + fail + (skip ? (' skip=' + skip) : ''));
   process.exit(fail ? 1 : 0);

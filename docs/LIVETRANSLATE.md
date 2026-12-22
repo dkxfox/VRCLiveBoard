@@ -1,6 +1,6 @@
 # LiveTranslate 接入（v1.0.2 适配，2026-12-22）
 
-> 状态：已下载并核对 LiveTranslate **v1.0.2**（2026-12-14 发布），完成新旧版本兼容适配与回归测试。
+> 状态：已下载并核对 LiveTranslate **v1.0.2**（2026-12-14 发布），完成新旧版本兼容适配与回归测试；并完成语音字幕显示增强（可选原文、开头原文语种、排队/分条节奏，见 §3）。
 > 本地下载：`C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable\`（解压后，release-id = `1.0.2`）与 `LiveTranslate-1.0.2-portable.zip`（101.41 MB）。
 > 校验：Portable.zip SHA-256 `d64b99e1bb055b5d282abdd1ba6112d9428526933b85f743e2e55cd6a11bb348`，与 GitHub Release API 的 asset digest 完全一致。
 > 上游：<https://github.com/TheDeathDragon/LiveTranslate/releases/tag/v1.0.2> · 本文涉及的格式/路径均对照上游 tag `v1.0.2` 源码（`paths.py`、`transcript_writer.py`、`main.py`）与用其 `TranscriptWriter` 实际生成的样例。
@@ -30,31 +30,57 @@ v1.0.0（2026-12-13）是大改版，v1.0.2 是在其上的小修（悬浮窗高
    - 状态检测 `loadSettings` / `releaseVersion`：读新版 `data/user_settings.json` 的 `models` / `active_model` / `target_language` / `system_prompt`（字段名与旧版一致，无需改写）；能读到 `current/release-id.txt` 时返回版本号（如 `1.0.2`）与 `layout:'v1'`。
    - 文件名：识别新版 `livetrans_YYYY-MM-DD.txt`、`livetrans_YYYY-MM-DD_HHMMSS.txt`，仍识别旧版 `_original`/`_translation`/`_all`；SRT/CSV 不作为 TXT 字幕源（会留下诊断信息，不误当 TXT 解析）。
    - 解析 `parseTranscript`：支持旧版逐行、旧版 `_all` 块、新版按天/会话块；忽略日期头 `--- ... ---` / `# Session...`、空行；`  -> 译文` 归到上一条原文；译文内部换行也能拼接。
-   - 语义：**语音字幕源**只取译文（新版 `both` 下只取 `->` 行，未翻译的原文不混进字幕；与旧版只读 `_translation` 一致）；`translation` 模式取 `[时间]` 行；`original` 模式不提供译文。**听写**只取原文 `[时间]` 行，忽略 `->` 译文与日期头；`translation` 模式的新版文件不会把译文当原文（报告不可用并提示改设置）。
-   - 只读文件尾部（默认最多 256KB）取最近消息，避免按天累积的大文件被反复整读；字幕源每 1.5 秒轮询的成本保持常数级。
+   - 语义：**语音字幕源**默认只取译文（新版 `both` 下只取 `->` 行，未翻译的原文不混进字幕；与旧版只读 `_translation` 一致）；开启「显示原文」后可同时显示原文，未翻译的原文也作为一条显示。`translation` 模式取 `[时间]` 行；`original` 模式不提供译文。**听写**只取原文 `[时间]` 行，忽略 `->` 译文与日期头；`translation` 模式的新版文件不会把译文当原文（报告不可用并提示改设置）。
+   - 读取：状态/解析仍用尾部快照（最多 256KB）；**语音字幕源**在运行时只读文件新增字节（offset + `StringDecoder`，both 模式等空行确认整块完成），避免按天累积大文件被反复整读。
    - 自动发现：配置路径失效/为空时，依次尝试 `%LOCALAPPDATA%\LiveTranslate`、`%LOCALAPPDATA%\Programs\LiveTranslate`、用户 `Downloads` 下名称含 `LiveTranslate` 的目录（及其一层子目录），兼容便携解压根目录；配置路径有近期（24h）在用的文件时**优先显式目录**（也避免测试互相干扰）。
 2. **状态检测**：`src/ocrtranslate.js` 的 `loadLiveTranslateSettings` 改走兼容层；`getLtStatus` 返回 `found/model/apiBaseHost/targetLang`，并新增 `layout`、`version`（不暴露 API key/路径）。
-3. **语音字幕源**：`plugins/livetranslate.js`（版本 0.2.0）改走兼容层；不再只认 `_translation.txt`；从新版按天/会话 TXT 正确取译文；旧版 `_translation.txt`/`_all.txt` 仍兼容。
+3. **语音字幕源**：`plugins/livetranslate.js`（版本 0.3.0）改走兼容层；不再只认 `_translation.txt`；从新版按天/会话 TXT 正确取译文；旧版 `_translation.txt`/`_all.txt` 仍兼容；显示层改为按队列/分条节奏（§3）。
 4. **听写**：`src/dictation.js` 的 `ltNewest`/`readLtLines` 改走兼容层；新版默认按天 both 文件只取原文；跨天/新会话自动切到最新文件；补全读取偏移与 fd 关闭；找不到原文 TXT 时提示检查 TXT 记录和内容选项。
-5. **配置传递**：`main.js` 加载 livetranslate 源时把 `ocrtl.liveTranslateDir` 一并传入（浅拷贝，不污染 config）；`dictation` 继续读 `sources.livetranslate.transcriptsDir`/`ocrtl.liveTranslateDir` 并支持自动发现。
+5. **配置传递**：`main.js` 加载 livetranslate 源时把 `ocrtl.liveTranslateDir`、`chatbox.maxChars`、界面语言 `web.lang` 一并传入（浅拷贝，不污染 config）；`dictation` 继续读 `sources.livetranslate.transcriptsDir`/`ocrtl.liveTranslateDir` 并支持自动发现。`transcriptsDir` 明确存在时文件发现只认它，读 content 设置时也优先其所在根。
 6. **下载入口**：控制台「下载 LiveTranslate」从旧 bilibili 合集改为 GitHub Releases；`使用说明.txt`/`README`/本文档同步新版安装与数据目录说明。
 
-## 3. 使用建议（v1.0.2）
+## 3. 语音字幕显示选项与节奏（2026-12-22）
+
+在控制台「翻译系统 → 语音字幕」下新增两个勾选项（默认都关，保持旧观感）：
+
+- **显示原文**：原文在上、译文在下（译文前用 `→ ` 标记）；没有译文的原文也单独显示，不再丢。关闭时仍只显示译文，无译文条目跳过。
+- **开头显示原文语种**：每条开头加 `[英语] `（随界面语言显示 `英语/英語/English`、`粤语/粵語/Cantonese` 等）。可与「显示原文」独立开启：只开语种时显示 `[英语] 译文`。
+
+显示格式：
+
+```text
+[英语] I saw it my Lord.
+→ 我看到了，大人。
+```
+
+语种来源：优先只读 LiveTranslate 的 `data/transcripts/transcripts.db` 每条 `lang`（按本地时间 + 原文/译文匹配；实测 `en/yue/zh`，粤语不会被误判成中文）；读不到（旧版无库、锁库、Node 无 `node:sqlite`）时按文字脚本 + `asr_language` 兜底。界面语言切换会即时更新前缀语言名。
+
+节奏与长短（`src/livetranslate-compat.js` + `plugins/livetranslate.js` + `src/composer.js` 的 `onSent` 回执）：
+
+- **不再滑窗重复**：每条只显示一次，新条目进队列依次展示；一次突发多条全部排队，不再只留最后两行。
+- **按字数停留**：约 `1000 + 50×字数` ms（短条最低 1.5s、长条封顶 6.5s）；积压时自动加速（待发 >1 条 ×0.8，>4 条 ×0.65），说完后继续把队列播完。
+- **发送确认**：`Composer` 只在 OSC 真正发出且文本变化后回调 `src.onSent()`；回调前插件不推进下一条——被好友欢迎等高优先级提示抢占也不会跳条；发送失败下一拍重试。
+- **长内容自动分条**：整条 ≤144 字且 ≤9 行不拆；超长时按约 80 字软目标在句末/逗号/顿号/空格处拆（无标点长词才硬拆），再按 80 字/9 行装片，每片 ≤144 字/≤9 行（取 `chatbox.maxChars` 与 VRChat 9 行限制），不硬截断；非空白字符 100% 保留，`→`/语种前缀只出现在首片。
+- **边界**：连续两条文本完全相同时 Composer 不会重发/回调，插件按已展示处理，队列不卡死；`/api/sources` 的 `showOriginal/showLang` 即时生效并持久化，切换后当前条按新格式重排；`/api/config` 回读勾选状态；`/api/lang` 同步标签语言。`lines` 仅控制启动/启用时回看的条数（默认 2），高级节奏可选 `minHoldMs/maxHoldMs/softChars`。
+
+## 4. 使用建议（v1.0.2）
 
 - 安装：优先 `LiveTranslate-stable-Setup.exe`（无需 Python，装到 `%LocalAppData%\LiveTranslate`）；或解压 `LiveTranslate-stable-Portable.zip` 后直接运行根目录 `LiveTranslate.exe`（不要在 zip 里运行）。**不需要**安装 Python/uv。
 - 首次运行按向导配好在线 API 或本地模型；字幕记录保持默认「TXT」开启即可（默认按天、原文+译文 → 同时满足字幕源与听写）。若只关成 SRT/CSV，VRCLiveBoard 读不到 TXT，会提示。
 - 旧 `config.json` 里的 `ocrtl.liveTranslateDir`/`sources.livetranslate.transcriptsDir` 若仍指向旧版/旧账号路径：配置路径失效时**会自动发现**新安装目录或 Downloads 里的新版便携目录；若装在自定义位置，把 `ocrtl.liveTranslateDir` 指到新版 LiveTranslate 根目录（包含 `current`/`data` 的那层）即可。
 - 听写需要原文：LiveTranslate →「设置 > 字幕记录」的内容选「原文+译文」（默认）或「仅原文」；仅译文模式听写会不可用（日志/提示会说明）。
-- 字幕记录里 `transcripts.db` 由 LiveTranslate 自己维护；我们只读 TXT，不打开数据库（避免 WAL 锁/版本耦合）。
+- 字幕记录里 `transcripts.db` 由 LiveTranslate 自己维护。我们文字读取只用 TXT；仅当开启「开头显示原文语种」时以**只读**方式查询该库的 `entries.lang`（失败自动退回脚本兜底，不写、不建表、不改库）；WAL 模式下可读。
+- 想要原文/语种：在控制台勾选「显示原文」「开头显示原文语种」；用 `使用说明.txt` 的语音字幕小节也有说明。
 
-## 4. 验证（2026-12-22）
+## 5. 验证（2026-12-22）
 
 - 下载包：SHA-256 与 release asset digest 一致；解压后 `current/release-id.txt=1.0.2`、`sq.version` 1.0.2；`current/_internal/config.yaml` 默认为 sherpa + 按天 TXT。
 - 用上游 v1.0.2 `transcript_writer.py`（项目 `.pydist` Python 3.12）实际生成 5 组样例（daily-both / daily-translation / daily-original / session-both / srt+csv），验证我们的解析与上游输出一致。
 - `scripts/checks/plugin-behavior.js` 新增 13 条 LiveTranslate v1.0.2 断言（`pass=115 fail=0`）：data 设置+版本、状态检测、按天 TXT、both 只取译文且跳过未翻译、原文 3 条、字幕源新/旧格式、听写新版只取原文、仅译文模式听写不可用、仅译文 TXT 字幕可用、%LOCALAPPDATA% 自动发现。
-- `frontend-boot` 增加静态约束（兼容层/听写/状态/下载链接）；`gates`、`smoke` 见 DEV-NOTES 473。
+- 显示增强（2026-12-22，DEV-NOTES 474）：`plugin-behavior` **140/0**（原文/语种格式、三语标签、无 DB 脚本兜底、DB yue→[粤语]、超长分条逐片 ≤144 字/≤9 行且拼接无缺字、按字数停留、onSent 前不推进、真实 Composer 突发 4 条→7 片按序全发、切换即时生效、相同文本不卡）；`backend-flow` **205/0/1**（+2 显示选项 API 持久化）；真实 app 隔离目录端到端 21.2s 内 7 条全发无截断/重复；Electron 运行时读真实 DB 成功；恢复默认配置后真实语音持续输入时逐条约 2s 上屏。
+- `frontend-boot` 增加静态约束（兼容层/听写/状态/下载链接/两个显示勾选/保存接线/onSent/分条）；`gates`、`smoke` 见 DEV-NOTES 473/474。
 
-## 5. 历史记录（旧版调研，仍有效的结论）
+## 6. 历史记录（旧版调研，仍有效的结论）
 
 - 首选接入点是 LiveTranslate 的转写文件（不是 OCR/UIA）：读取 `_translation` 推聊天框、读取 `_original` 做听写；**零 OCR、零窗口抓取**。
 - LiveTranslate 悬浮窗是 PyQt 自绘，UIA 树只有空 Group，抓不到文字；截图 OCR 兜底路线已于 2026-12-18 按用户拍板退役（`plugins/ocrregion.js`、tesseract 已移除，截图翻译只走多模态视觉模型）。

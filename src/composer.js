@@ -81,6 +81,12 @@ class Composer {
       this._lastText = text; this._lastSentAt = now;
       this.current = { text: text, sourceId: cands[0].sourceId, priority: cands[0].priority || 0, ttlUntil: cands[0].ttlUntil || 0, at: now };
       this.logger.info('[chatbox] (' + cands[0].sourceId + ') ' + JSON.stringify(text));
+      // 2026-12-22: 给可排队的数据源一个"真的发出去了"的回执(如 LiveTranslate 长译文分条/防抢占跳条)。
+      // 可选钩子; 没有 onSent 的源行为不变。仅在 OSC 发送成功且文本确实变化后调用。
+      try {
+        const src = this.sources.find(function (s) { return s.id === cands[0].sourceId; });
+        if (src && typeof src.onSent === 'function') src.onSent(text);
+      } catch (e) { try { this.logger.warn('[chatbox] onSent 钩子异常: ' + String((e && e.message) || e)); } catch (e2) {} }
     }
   }
   status() {
