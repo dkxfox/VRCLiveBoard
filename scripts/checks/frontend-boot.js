@@ -647,6 +647,10 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     if (rComp.indexOf('src.onSent(text)') < 0) problems.push('Composer 缺少发送回执钩子(onSent): 长译文分条会被抢占跳条');
     if (rLtPlugin.indexOf('s.onSent = function') < 0 || rLtPlugin.indexOf('chunkChatText') < 0 || rLtPlugin.indexOf('showOriginal') < 0) problems.push('语音字幕源缺少分条/原文/发送回执排队逻辑');
     if (rLtCompat.indexOf('function chunkChatText') < 0 || rLtCompat.indexOf('function formatTranscriptEntry') < 0 || rLtCompat.indexOf('function readLanguageMap') < 0) problems.push('LiveTranslate 兼容层缺少显示分条/原文语种能力');
+    if (rLtHtml.indexOf('id="ltFastMode"') < 0 || rLtHtml.indexOf('id="ltRecentWrap"') < 0 || rLtHtml.indexOf('id="ltRecent"') < 0) problems.push('翻译系统页缺少快节奏开关或最近字幕回看面板');
+    if (rApp2.indexOf('ltFastMode') < 0 || rApp2.indexOf('loadLtRecent') < 0 || rApp2.indexOf('/api/ocrtl-lt?recent=') < 0) problems.push('快节奏开关/最近字幕回看未接线');
+    if (rLtPlugin.indexOf('startNextFast') < 0 || rLtPlugin.indexOf('fastActive') < 0) problems.push('语音字幕源缺少快节奏自适应合并逻辑');
+    if (rLtCompat.indexOf('function recentTranscriptEntries') < 0) problems.push('LiveTranslate 兼容层缺少最近字幕回看读取');
   } catch (e) { problems.push('LiveTranslate v1.0.2 适配约束断言异常: ' + e.message); }
 
   console.log('[G-BOOT frontend-boot] 前端启动: 顶层加载 ' + (problems.length ? '有异常' : '正常') + ' / 控件桩 ' + ids.size + ' 个 id');

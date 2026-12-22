@@ -514,6 +514,51 @@ function formatTranscriptEntry(e, opts) {
   return prefix + (trans || orig);
 }
 
+// 最近字幕回看缓冲(2026-12-22): 供控制台「最近字幕回看」面板读取最新 N 条识别/译文(含原文与语种)。
+// 只读 TXT 尾部; 语种优先只读 DB; 不做任何界面抓取。聊天框被顶掉后可在这里补上下文。
+function recentTranscriptEntries(opts, limit, uiLang) {
+  const o = _opts(opts);
+  const n = Math.max(1, Math.min(100, Math.round(Number(limit)) || 20));
+  let content = 'both';
+  try { content = _settingsContent(o); } catch (e) {}
+  let files = [];
+  try { files = listTranscriptFiles(Object.assign({}, o, { kind: 'all', content: content })); } catch (e) { files = []; }
+  const f = files[0];
+  if (!f) return { file: null, kind: null, entries: [] };
+  let text = '';
+  try { text = readTail(f.file, 262144).text; } catch (e) { return { file: null, kind: null, entries: [] }; }
+  const block = f.kind === 'legacy_all' || ((f.kind === 'daily' || f.kind === 'session') && content === 'both');
+  if (block) {
+    const re = /\r?\n[ \t]*\r?\n/g;
+    let end = 0, m;
+    while ((m = re.exec(text))) end = m.index + m[0].length;
+    text = end ? text.slice(0, end) : '';
+  } else {
+    const i = text.lastIndexOf('\n');
+    text = i >= 0 ? text.slice(0, i + 1) : '';
+  }
+  let entries = [];
+  try { entries = parseTranscript(text); } catch (e) {}
+  let map = {};
+  try { map = readLanguageMap(f.dir) || {}; } catch (e) {}
+  let hint = '';
+  try { const st = loadSettings(o); if (st && st.found && st.settings) hint = st.settings.asr_language || ''; } catch (e) {}
+  const out = [];
+  for (const e of entries) {
+    let orig = String(e.original || '').trim();
+    let trans = String(e.translation || '').trim();
+    if (f.kind === 'legacy_translation' || ((f.kind === 'daily' || f.kind === 'session') && content === 'translation')) {
+      if (!trans && orig) { trans = orig; orig = ''; }
+    }
+    if (!orig && !trans) continue;
+    let lang = map[(e.time || '') + '|' + orig] || map[(e.time || '') + '|' + trans] || map['orig|' + orig] || '';
+    if (!lang) lang = detectLanguage(orig || trans, hint);
+    lang = normalizeLang(lang) || 'und';
+    out.push({ time: e.time || '', lang: lang, langLabel: languageLabel(lang, uiLang), original: orig, translation: trans });
+  }
+  return { file: path.basename(f.file), kind: f.kind, entries: out.slice(-n) };
+}
+
 function diagnostics(opts) {
   const o = _opts(opts);
   const dirs = transcriptDirectories(o);
@@ -536,6 +581,6 @@ module.exports = {
   readTail, parseTranscript, translationsFromText, originalsFromText, diagnostics,
   contentMode: _settingsContent,
   normalizeLang, languageLabel, detectLanguage, readLanguageMap,
-  chunkChatText, holdMsFor, formatTranscriptEntry,
+  chunkChatText, holdMsFor, formatTranscriptEntry, recentTranscriptEntries,
   _resetAutoCacheForTest
 };

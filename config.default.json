@@ -75,6 +75,7 @@
                                           "lines":  2,
                                           "showOriginal":  false,
                                           "showLang":  false,
+                                          "fastMode":  true,
                                           "transcriptsDir":  ""
                                       }
                 },

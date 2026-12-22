@@ -586,7 +586,7 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
       const file2 = path.join(dir2, 'livetrans_2026-12-22.txt');
       fs.writeFileSync(file2, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
       const mk = function (extra) { return ltPlugin2.createSource(Object.assign({ enabled: true, transcriptsDir: dir2, lang: 'zh-CN', maxAgeMs: 60000, softChars: 80, maxChars: 144, intervalMs: 1 }, extra), { info: function () {}, warn: function () {} }); };
-      const sManual = mk({ showOriginal: true, showLang: true, minHoldMs: 60, maxHoldMs: 60, lines: 2 });
+      const sManual = mk({ showOriginal: true, showLang: true, minHoldMs: 60, maxHoldMs: 60, lines: 2, fastMode: false });
       ok(sManual.getText({}) === null, '显示队列: 仅有日期头时无内容');
       fs.appendFileSync(file2, '[' + stamp2 + '] 唔该晒，呢度好好食。\n  -> 谢谢，这里很好吃。\n\n[' + stamp2 + '] I saw it my Lord.\n  -> 我看到了，大人。\n\n[' + stamp2 + '] 北院慢的吗。\n\n', 'utf8');
       const m1 = sManual.getText({});
@@ -608,7 +608,7 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
       const file3 = path.join(dir3, 'livetrans_2026-12-22.txt');
       fs.writeFileSync(file3, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
       const sender = [];
-      const s3 = ltPlugin2.createSource({ enabled: true, transcriptsDir: dir3, lang: 'zh-CN', showOriginal: true, showLang: true, maxAgeMs: 60000, softChars: 80, maxChars: 144, lines: 2, minHoldMs: 0, maxHoldMs: 0, intervalMs: 1 }, { info: function () {}, warn: function () {} });
+      const s3 = ltPlugin2.createSource({ enabled: true, transcriptsDir: dir3, lang: 'zh-CN', showOriginal: true, showLang: true, maxAgeMs: 60000, softChars: 80, maxChars: 144, lines: 2, minHoldMs: 0, maxHoldMs: 0, intervalMs: 1, fastMode: false }, { info: function () {}, warn: function () {} });
       const comp = new Composer({ osc: { sendChatbox: function (t) { sender.push(t); return true; } }, logger: { info: function () {}, warn: function () {} }, maxChars: 144, minSendIntervalMs: 1 });
       comp.registerSource(s3);
       await comp.tick();
@@ -650,6 +650,113 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
       ok(sender5.length === 1 && sender5[0] === '重复。' && !s5._debug().current && s5._debug().queued === 0, '显示队列: 连续相同文本(composer 去重不重发)也不会卡住队列');
     } finally { fs.rmSync(base2, { recursive: true, force: true }); ltc2._resetAutoCacheForTest(); }
   } catch (e) { ok(false, '语音字幕显示选项/节奏断言异常: ' + ((e && e.stack) || e)); }
+
+  // ===== 自适应快节奏(仅译文+合并多条) + 最近字幕回看缓冲(2026-12-22 晚) =====
+  // 用户实测快节奏对话(Baldrick 类)时: 原文+译文逐条发太慢 → 队列积压/聊天框被顶掉, 上下文像丢了。
+  // 这里验证: ① 检测到积压后自动切纯译文并合并多条(每框≤144字/9行), 慢下来恢复原文+语种;
+  // ② 最近字幕回看缓冲(只读 TXT+DB)能拿到最新 N 条(原文/译文/语种), 不靠 LT 窗口抓取。
+  try {
+    const os4 = require('os');
+    const ltc4 = require(path.join(ROOT, 'src', 'livetranslate-compat.js'));
+    const ltPlugin4 = require(path.join(ROOT, 'plugins', 'livetranslate.js'));
+    const sleep4 = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+    const nz4 = function (s) { return String(s).replace(/\s+/g, ''); };
+    const base4 = fs.mkdtempSync(path.join(os4.tmpdir(), 'vrcb-lt-fast-'));
+    try {
+      const now4 = new Date(); const sec4 = Math.floor(now4.getTime() / 1000); const hh4 = function (n) { return ('0' + n).slice(-2); };
+      const stamp4 = hh4(now4.getHours()) + ':' + hh4(now4.getMinutes()) + ':' + hh4(now4.getSeconds());
+      // ---- 最近字幕回看缓冲: 最新 N 条 + 语种(DB yue 优先) + 未翻译原文保留 ----
+      const dir6 = path.join(base4, 'data', 'transcripts'); fs.mkdirSync(dir6, { recursive: true });
+      try {
+        const { DatabaseSync } = require('node:sqlite');
+        const db6 = new DatabaseSync(path.join(dir6, 'transcripts.db'));
+        db6.exec('CREATE TABLE entries (id INTEGER PRIMARY KEY AUTOINCREMENT, session TEXT, ts REAL, dur REAL, lang TEXT, original TEXT, translation TEXT)');
+        db6.prepare('INSERT INTO entries (session,ts,dur,lang,original,translation) VALUES (?,?,?,?,?,?)').run('s', sec4, 1, 'yue', '唔该晒，呢度好好食。', '谢谢，这里很好吃。');
+        db6.close();
+      } catch (e) { ok(false, '回看缓冲: 无法创建测试 transcripts.db: ' + e.message); }
+      fs.writeFileSync(path.join(dir6, 'livetrans_2026-12-22.txt'),
+        '--- 2026-12-22 17:00:00 ---\n\n[' + stamp4 + '] 唔该晒，呢度好好食。\n  -> 谢谢，这里很好吃。\n\n[' + stamp4 + '] I saw it my Lord.\n  -> 我看到了，大人。\n\n[' + stamp4 + '] 北院慢的吗。\n\n', 'utf8');
+      const recAll = ltc4.recentTranscriptEntries({ transcriptsDir: dir6 }, 10, 'zh-CN');
+      ok(recAll.entries.length === 3 && recAll.entries[0].langLabel === '粤语' && recAll.entries[1].langLabel === '英语' && recAll.entries[2].langLabel === '中文' && recAll.entries[2].translation === '' && recAll.entries[2].original === '北院慢的吗。',
+        '回看缓冲: 最新 3 条原文/译文/语种(DB yue→粤语, 未翻译原文也保留) 实得 ' + JSON.stringify(recAll.entries.map(function (x) { return [x.time, x.langLabel, x.original.slice(0, 8), x.translation.slice(0, 8)]; })));
+      const rec2 = ltc4.recentTranscriptEntries({ transcriptsDir: dir6 }, 2, 'en');
+      ok(rec2.entries.length === 2 && rec2.entries[0].langLabel === 'English' && rec2.entries[1].langLabel === 'Chinese', '回看缓冲: 限制条数/英文界面标签');
+      // ---- 快节奏: 5 条突发 → 只发译文, 合成 1 个聊天框(5 行) ----
+      const dir7 = path.join(base4, 'data7', 'transcripts'); fs.mkdirSync(dir7, { recursive: true });
+      const file7 = path.join(dir7, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file7, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const mk4 = function (dir, extra) { return ltPlugin4.createSource(Object.assign({ enabled: true, transcriptsDir: dir, lang: 'zh-CN', showOriginal: true, showLang: true, fastMode: true, fastCooldownMs: 120, fastWindowMs: 300, fastQueueThreshold: 3, fastWindowEntries: 4, fastBatchMax: 5, lines: 2, maxAgeMs: 60000, minHoldMs: 0, maxHoldMs: 0, intervalMs: 1 }, extra), { info: function () {}, warn: function () {} }); };
+      const sFast = mk4(dir7, {});
+      ok(sFast.getText({}) === null && sFast.fastMode === true, '快节奏: 初始空文件无内容');
+      fs.appendFileSync(file7, '[' + stamp4 + '] One.\n  -> 一。\n\n[' + stamp4 + '] Two.\n  -> 二。\n\n[' + stamp4 + '] 没有译文的原文。\n\n[' + stamp4 + '] Four.\n  -> 四。\n\n[' + stamp4 + '] Five.\n  -> 五。\n\n', 'utf8');
+      const f5 = sFast.getText({});
+      ok(f5 === '一。\n二。\n没有译文的原文。\n四。\n五。', '快节奏: 突发 5 条自动只发译文并合并成 1 框(无 [语种]/→/原文, 未翻译原文兜底不丢) 实得 ' + JSON.stringify(f5));
+      ok(f5 && Array.from(f5).length <= 144 && f5.split('\n').length <= 9, '快节奏: 合并后的框仍 ≤144 字 / ≤9 行');
+      sFast.onSent(f5);
+      ok(sFast.getText({}) === null, '快节奏: 5 条一批一次发完, 队列清空');
+      // 慢下来(窗口/冷却过后)恢复原文+语种完整格式
+      await sleep4(380);
+      fs.appendFileSync(file7, '[' + stamp4 + '] After pause.\n  -> 停顿之后。\n\n', 'utf8');
+      const fAfter = sFast.getText({});
+      ok(fAfter === '[英语] After pause.\n→ 停顿之后。', '快节奏: 停顿后自动恢复"原文+语种"完整格式 实得 ' + JSON.stringify(fAfter));
+      sFast.onSent(fAfter);
+      ok(sFast.getText({}) === null, '快节奏: 恢复后单条正常结束');
+      // ---- 快节奏下 8 条短句 → 5+3 两批(每批≤5条), 全部按序不丢 ----
+      const dir8 = path.join(base4, 'data8', 'transcripts'); fs.mkdirSync(dir8, { recursive: true });
+      const file8 = path.join(dir8, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file8, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const sFast2 = mk4(dir8, {});
+      sFast2.getText({});
+      let burst8 = '';
+      for (let i = 1; i <= 8; i++) burst8 += '[' + stamp4 + '] Line ' + i + '.\n  -> 第' + i + '句。\n\n';
+      fs.appendFileSync(file8, burst8, 'utf8');
+      const b1 = sFast2.getText({});
+      ok(b1 === '第1句。\n第2句。\n第3句。\n第4句。\n第5句。', '快节奏: 8 条突发首批≤5条合并 实得 ' + JSON.stringify(b1));
+      sFast2.onSent(b1);
+      const b2 = sFast2.getText({});
+      ok(b2 === '第6句。\n第7句。\n第8句。', '快节奏: 余下 3 条下一批合并(不落内容) 实得 ' + JSON.stringify(b2));
+      sFast2.onSent(b2);
+      ok(sFast2.getText({}) === null, '快节奏: 8 条全部发完');
+      // ---- 快节奏下超长译文: 仍走分条, 不截断 ----
+      const dir9 = path.join(base4, 'data9', 'transcripts'); fs.mkdirSync(dir9, { recursive: true });
+      const file9 = path.join(dir9, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file9, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const sFast3 = mk4(dir9, {});
+      sFast3.getText({});
+      let longT9 = '这一句很长，'.repeat(30) + '结束。'; // >144 字
+      let burst9 = '';
+      for (let i = 0; i < 4; i++) burst9 += '[' + stamp4 + '] Long ' + i + '.\n  -> ' + (i === 1 ? longT9 : '短句' + i + '。') + '\n\n';
+      fs.appendFileSync(file9, burst9, 'utf8');
+      const got9 = [];
+      for (let k = 0; k < 10; k++) {
+        const t = sFast3.getText({}); if (t === null) break; got9.push(t); sFast3.onSent(t);
+      }
+      ok(got9.length >= 2 && got9.join('').indexOf('这一句很长，') >= 0 && nz4(got9.join('')).indexOf(nz4(longT9)) >= 0 && got9.every(function (x) { return Array.from(x).length <= 144 && x.split('\n').length <= 9; }), '快节奏: 超长译文仍自动分条且全字保留(实发 ' + got9.length + ' 框)');
+      ok(got9.join('\n').split('短句0。').length === 2 && got9.join('\n').split('短句3。').length === 2, '快节奏: 超长条之后的短句仍在队列中全部送达');
+      // ---- fastMode=false 时保持用户完整格式(逐条) ----
+      const dir10 = path.join(base4, 'data10', 'transcripts'); fs.mkdirSync(dir10, { recursive: true });
+      const file10 = path.join(dir10, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file10, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const sNoFast = mk4(dir10, { fastMode: false });
+      sNoFast.getText({});
+      fs.appendFileSync(file10, '[' + stamp4 + '] Alpha.\n  -> 甲。\n\n[' + stamp4 + '] Beta.\n  -> 乙。\n\n[' + stamp4 + '] Gamma.\n  -> 丙。\n\n[' + stamp4 + '] Delta.\n  -> 丁。\n\n', 'utf8');
+      const nf1 = sNoFast.getText({});
+      ok(nf1 === '[英语] Alpha.\n→ 甲。', '快节奏关闭: 突发 4 条仍按原文+语种逐条发(不合并/不切纯译文) 实得 ' + JSON.stringify(nf1));
+      sNoFast.onSent(nf1); const nf2 = sNoFast.getText({});
+      ok(nf2 === '[英语] Beta.\n→ 乙。', '快节奏关闭: 第 2 条仍完整格式');
+      // ---- 已展示的完整条进入快节奏时不重复发同句译文(等它停留完, 后续才开始合并) ----
+      const dir11 = path.join(base4, 'data11', 'transcripts'); fs.mkdirSync(dir11, { recursive: true });
+      const file11 = path.join(dir11, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file11, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const sSwitch = mk4(dir11, { fastQueueThreshold: 2, fastWindowEntries: 2, fastCooldownMs: 400, fastWindowMs: 600, minHoldMs: 450, maxHoldMs: 450 });
+      sSwitch.getText({});
+      fs.appendFileSync(file11, '[' + stamp4 + '] Alpha.\n  -> 甲。\n\n', 'utf8');
+      const sw1 = sSwitch.getText({});
+      ok(sw1 === '[英语] Alpha.\n→ 甲。', '进入快节奏前: 第 1 条按完整格式发出');
+      sSwitch.onSent(sw1);
+      fs.appendFileSync(file11, '[' + stamp4 + '] Beta.\n  -> 乙。\n\n[' + stamp4 + '] Gamma.\n  -> 丙。\n\n[' + stamp4 + '] Delta.\n  -> 丁。\n\n', 'utf8');
+      const swHold = sSwitch.getText({});
+      ok(swHold === sw1 && sSwitch._debug().fast === true, '快节奏: 已展示的完整条不补发纯译文副本(仍保持当前条, 等待其停留结束) 实得 ' + JSON.stringify(swHold));
+      await sleep4(520);
+      const sw2 = sSwitch.getText({});
+      ok(sw2 === '乙。\n丙。\n丁。', '快节奏: 完整条停留结束后, 积压的 3 条改为纯译文合并发出 实得 ' + JSON.stringify(sw2));
+    } finally { fs.rmSync(base4, { recursive: true, force: true }); ltc4._resetAutoCacheForTest(); }
+  } catch (e) { ok(false, '快节奏/回看缓冲断言异常: ' + ((e && e.stack) || e)); }
 
   console.log('[plugin-behavior] pass=' + pass + ' fail=' + fail + (skip ? (' skip=' + skip) : ''));
   process.exit(fail ? 1 : 0);

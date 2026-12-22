@@ -5,6 +5,7 @@ const path = require('path');
 const { setAutostart, isEnabled } = require('../autostart');
 const { diagnose } = require('../diagnose');
 const { runOnce: runOcrTranslate, getLtStatus, listVisionModels, testVisionConnection } = require('../ocrtranslate');
+const { recentTranscriptEntries } = require('../livetranslate-compat');
 const { installPortablePython, existsPython, pyExe } = require('../portablepy');
 const { resolvePythonAsync } = require('../pyhelper');
 const { checkUpdate, compareVersions, fetchReleaseInfo } = require('../versioncheck');
@@ -377,7 +378,7 @@ function effPluginSec() {
   on('GET', '/api/config', function (req, res, url) {
     const srcs = composer.sources.map(function (s) {
       const o = { id: s.id, enabled: s.enabled, priority: s.priority, intervalMs: s.intervalMs };
-      if (s.id === 'livetranslate') { o.showOriginal = !!s.showOriginal; o.showLang = !!s.showLang; }
+      if (s.id === 'livetranslate') { o.showOriginal = !!s.showOriginal; o.showLang = !!s.showLang; o.fastMode = !!s.fastMode; }
       return o;
     });
     let autostart = !!rootConfig.autostart;
@@ -1076,7 +1077,22 @@ function effPluginSec() {
     return serveFile(res, iconPath);
   });
   on('GET', '/api/ocrtl-lt', function (req, res, url) {
-    return json(res, 200, getLtStatus(rootConfig.ocrtl || {}));
+    const st = getLtStatus(rootConfig.ocrtl || {});
+    // 最近字幕回看缓冲(?recent=N, 2026-12-22): 只读 TXT 尾部 + DB 语种, 聊天框被顶掉时可回看上下文。
+    let recentParam = null;
+    try { recentParam = url.searchParams ? url.searchParams.get('recent') : null; } catch (e) {}
+    if (recentParam !== null && recentParam !== undefined && recentParam !== '') {
+      try {
+        const lsrc = (rootConfig.sources && rootConfig.sources.livetranslate) || {};
+        const r = recentTranscriptEntries({
+          transcriptsDir: lsrc.transcriptsDir || '',
+          liveTranslateDir: (rootConfig.ocrtl && rootConfig.ocrtl.liveTranslateDir) || ''
+        }, Number(recentParam) || 20, (rootConfig.web && rootConfig.web.lang) || 'zh-CN');
+        st.recent = (r && r.entries) || [];
+        st.recentFile = (r && r.file) || null;
+      } catch (e) { st.recent = []; st.recentFile = null; noteFail('/api/ocrtl-lt?recent', e); }
+    }
+    return json(res, 200, st);
   });
   on('GET', '/api/capture/preview', function (req, res, url) {
     const { getCaptureHost } = require('../capturehost');
@@ -1566,8 +1582,9 @@ if (rootConfig.sources[src.id]) rootConfig.sources[src.id].enabled = !!o.enabled
           const patch = {};
           if (o.showOriginal !== undefined) { src.showOriginal = !!o.showOriginal; rootConfig.sources.livetranslate.showOriginal = !!o.showOriginal; patch.showOriginal = !!o.showOriginal; }
           if (o.showLang !== undefined) { src.showLang = !!o.showLang; rootConfig.sources.livetranslate.showLang = !!o.showLang; patch.showLang = !!o.showLang; }
+          if (o.fastMode !== undefined) { src.fastMode = !!o.fastMode; rootConfig.sources.livetranslate.fastMode = !!o.fastMode; patch.fastMode = !!o.fastMode; }
           if (Object.keys(patch).length && typeof src.setOptions === 'function') src.setOptions(patch);
-          ltDisplay = { showOriginal: !!src.showOriginal, showLang: !!src.showLang };
+          ltDisplay = { showOriginal: !!src.showOriginal, showLang: !!src.showLang, fastMode: !!src.fastMode };
         }
         persist();
         return json(res, 200, Object.assign({ ok: true, id: src.id, enabled: src.enabled, priority: src.priority }, ltDisplay || {}));

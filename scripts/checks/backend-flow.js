@@ -705,16 +705,20 @@ async function req(p, opt) { const t = Date.now(); const r = await fetch(BASE + 
     // 语音字幕显示选项(2026-12-22): 原文 / 原文语种 可通过 /api/sources 即时切换并持久化回读(不改 enabled)
     const cfgLt0 = JSON.parse((await req('/api/config')).body.toString('utf8'));
     const srcLt0 = (cfgLt0.sources || []).filter(function (x) { return x.id === 'livetranslate'; })[0] || {};
-    const soOrig = !!srcLt0.showOriginal, soLang = !!srcLt0.showLang;
-    const optResp = JSON.parse((await req('/api/sources', { method: 'POST', body: JSON.stringify({ id: 'livetranslate', showOriginal: !soOrig, showLang: !soLang }) })).body.toString('utf8'));
+    const soOrig = !!srcLt0.showOriginal, soLang = !!srcLt0.showLang, soFast = srcLt0.fastMode !== false;
+    const optResp = JSON.parse((await req('/api/sources', { method: 'POST', body: JSON.stringify({ id: 'livetranslate', showOriginal: !soOrig, showLang: !soLang, fastMode: !soFast }) })).body.toString('utf8'));
     const cfgLt1 = JSON.parse((await req('/api/config')).body.toString('utf8'));
     const srcLt1 = (cfgLt1.sources || []).filter(function (x) { return x.id === 'livetranslate'; })[0] || {};
-    ok(optResp.ok === true && optResp.showOriginal === !soOrig && optResp.showLang === !soLang && srcLt1.showOriginal === !soOrig && srcLt1.showLang === !soLang,
-      '语音字幕显示选项: 显示原文/语种开关即时生效并回读(原文=' + srcLt1.showOriginal + ', 语种=' + srcLt1.showLang + ')');
-    await req('/api/sources', { method: 'POST', body: JSON.stringify({ id: 'livetranslate', showOriginal: soOrig, showLang: soLang }) });
+    ok(optResp.ok === true && optResp.showOriginal === !soOrig && optResp.showLang === !soLang && optResp.fastMode === !soFast && srcLt1.showOriginal === !soOrig && srcLt1.showLang === !soLang && srcLt1.fastMode === !soFast,
+      '语音字幕显示选项: 显示原文/语种/快节奏开关即时生效并回读(原文=' + srcLt1.showOriginal + ', 语种=' + srcLt1.showLang + ', 快节奏=' + srcLt1.fastMode + ')');
+    await req('/api/sources', { method: 'POST', body: JSON.stringify({ id: 'livetranslate', showOriginal: soOrig, showLang: soLang, fastMode: soFast }) });
     const cfgLt2 = JSON.parse((await req('/api/config')).body.toString('utf8'));
     const srcLt2 = (cfgLt2.sources || []).filter(function (x) { return x.id === 'livetranslate'; })[0] || {};
-    ok(srcLt2.showOriginal === soOrig && srcLt2.showLang === soLang, '语音字幕显示选项: 测试后恢复原值');
+    ok(srcLt2.showOriginal === soOrig && srcLt2.showLang === soLang && srcLt2.fastMode === soFast, '语音字幕显示选项: 测试后恢复原值');
+    const recLt = JSON.parse((await req('/api/ocrtl-lt?recent=5')).body.toString('utf8'));
+    const recRows = Array.isArray(recLt.recent) ? recLt.recent : null;
+    ok(!!recRows && recRows.length <= 5 && recRows.every(function (x) { return x && typeof x.time === 'string' && typeof x.original === 'string' && typeof x.translation === 'string' && typeof x.langLabel === 'string'; }),
+      '语音字幕回看缓冲: /api/ocrtl-lt?recent=5 返回最新条目(原文/译文/语种; 本次 ' + (recRows ? recRows.length : 0) + ' 条)');
     // 动作输出(反向 OSC, F-20260928-01 切片 1): 默认全关 -> 打开 -> 发送 -> 自动复位 -> 限速 -> 一键收干净
     const ac0 = JSON.parse((await req('/api/actions')).body.toString('utf8'));
     ok(!!(ac0.ok === true && ac0.enabled === false), '动作输出: 默认关闭(enabled=' + ac0.enabled + ')');

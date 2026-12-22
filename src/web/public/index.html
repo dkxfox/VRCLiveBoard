@@ -249,8 +249,14 @@ body.no-anim *{animation:none!important;transition:none!important}
     <div class="row" style="margin:4px 0 2px;gap:16px;flex-wrap:wrap">
       <label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="ltShowOriginal"><span data-t="ltShowOriginal">显示原文</span></label>
       <label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="ltShowLang"><span data-t="ltShowLang">开头显示原文语种</span></label>
+      <label style="display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer"><input type="checkbox" id="ltFastMode"><span data-t="ltFastMode">快节奏自动切译文</span></label>
     </div>
     <div class="sub" data-t="ltDisplayHint" style="margin:0 0 6px;line-height:1.7"></div>
+    <details id="ltRecentWrap" style="margin:2px 0 8px">
+      <summary class="sub" data-t="ltRecentTitle" style="cursor:pointer">最近字幕回看（缓冲，点开）</summary>
+      <div class="sub" data-t="ltRecentHint" style="margin:3px 0 4px;line-height:1.6"></div>
+      <div id="ltRecent" style="max-height:240px;overflow:auto;padding:2px 8px;border:1px solid var(--border,#2a3543);border-radius:8px"></div>
+    </details>
     <div class="sub" style="margin:10px 0 4px;font-size:15px;font-weight:600" data-t="transShot">📷 截图翻译</div>
     <div class="sub" data-t="ocrDesc" style="margin:2px 0 6px;line-height:1.7"></div>
     <div class="sub" data-t="visGuideLocal" style="margin:2px 0 4px;line-height:1.7"></div>
