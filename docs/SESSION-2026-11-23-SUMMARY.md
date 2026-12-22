@@ -80,7 +80,7 @@
 - 运镜与 Cue 仍是近似同步，不是采样级锁定；独立 camera-path 0.5.0 是实验插件，不在当前发布包。
 - 文件选择器只在桌面 Electron 可用；Lite/Node 环境仍可手输路径。
 - 性能体检残余（2026-12-20）：VRChat 未运行，OSCQuery 在线联动与日志持续增长只做了 mock/临时日志单测；拼音首次使用仍会同步 parse 整句引擎（本次热 1.8s，冷盘历史 9–13s，+~78MB）；未启用的 weather/bilibili/netease 与 scheduled-board showSequence 取消、`/api/special/upload` 整包内存缓冲仅审计未改；混音台引擎 30Hz 写串口/文件与 UI 20Hz 未实机听感验证。
-- LiveTranslate v1.0.2 残余（2026-12-22）：未替用户走新版首次向导/下载模型/真实语音端到端；只读 TXT（默认开启；仅 SRT/CSV 不支持）；仅译文模式听写不可用；自定义安装根需把 `ocrtl.liveTranslateDir` 指到含 data 的根；已下载便携包未安装、未写假配置。
+- LiveTranslate v1.0.2 残余（2026-12-22）：未替用户走新版首次向导/下载模型/真实语音端到端；只读 TXT（默认开启；仅 SRT/CSV 不支持）；仅译文模式听写不可用；自定义安装根需把 `ocrtl.liveTranslateDir` 指到含 data 的根；已下载便携包未安装、未写假配置（本机 config 路径已指向它）。
 
 ## 4. 下次优先做
 

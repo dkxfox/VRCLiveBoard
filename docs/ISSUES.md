@@ -33,7 +33,7 @@
 - 改动: 新增 `src/livetranslate-compat.js` 统一新旧路径/设置/文件/解析；`ocrtranslate.js` 状态检测、`plugins/livetranslate.js` 字幕源、`dictation.js` 听写改走它；路径失效时自动发现 `%LocalAppData%\LiveTranslate` 与 Downloads 的 `LiveTranslate*`；支持新版按天/会话 TXT 与旧版三种文件；`translation` 模式听写不误用译文；下载按钮改 GitHub Releases；文档同步。
 - 下载校验: `LiveTranslate-stable-Portable.zip` 101.41MB, SHA-256 `d64b99e1bb055b5d282abdd1ba6112d9428526933b85f743e2e55cd6a11bb348` = GitHub asset digest；解压到 `C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable`，release-id 1.0.2；实际 exe 离屏冒烟确认启动日志/`data` 布局。
 - 验证: 上游 v1.0.2 `transcript_writer.py` 实产 5 组样例解析正确；`plugin-behavior` +13 条 → 115/0；真实实例（临时合成 data+TXT）自动识别新路径并按天文件、`/api/ocrtl-lt`/`/api/env` 返回 `layout=v1,version=1.0.2`、字幕源输出新译文；测试数据清理后恢复 `found:false`/源关闭；`frontend-boot` 静态约束；gates/smoke 见 DEV-NOTES 473。详见 `docs/LIVETRANSLATE.md`。
-- 残余: 未替用户完成新版向导/模型下载/真实语音端到端；只支持 TXT（默认开启；仅 SRT/CSV 不支持）；仅译文模式听写不可用；自定义安装根需配置 `ocrtl.liveTranslateDir`；下载的便携包未安装、未写假配置。
+- 残余: 未替用户完成新版向导/模型下载/真实语音端到端；只支持 TXT（默认开启；仅 SRT/CSV 不支持）；仅译文模式听写不可用；自定义安装根需配置 `ocrtl.liveTranslateDir`；下载的便携包未安装、未写假配置（本机 config 路径已指向 Downloads 新版便携根）。
 - 关联: DEV-NOTES 473 / commit `169f8db`；`docs/LIVETRANSLATE.md`。
 
 ---

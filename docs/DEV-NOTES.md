@@ -1378,13 +1378,13 @@
   - 用上游 v1.0.2 `transcript_writer.py`(项目 `.pydist` Python 3.12) 实际生成 5 组样例(daily-both / daily-translation / daily-original / session-both / srt+csv) → 我们的译文/原文提取与上游格式一致; both 下译文为 `你好世界\n第二句`, 未翻译块不混入; 原文 3 条正确; 旧 `_translation` 仍可用。
   - `scripts/checks/plugin-behavior.js` +13 条断言(115/0): data 设置+release-id、`getLtStatus`、按天 TXT 识别、both 取译文、原文、新/旧字幕源、听写新版只取原文、仅译文模式听写不可用、仅译文 TXT 字幕可用、`%LOCALAPPDATA%` 自动发现。
   - **真实运行实例**(把临时合成 settings+TXT 放到下载的新版便携根 `data/` 后重启): 启动日志自动出现 `[听写] 复用 LiveTranslate: ...\LiveTranslate-stable-Portable\data\transcripts\livetrans_2026-12-22.txt`; `/api/ocrtl-lt` 与 `/api/env.livetranslate` 均返回 `{found:true, model:'deepseek-flash', targetLang:'zh', layout:'v1', version:'1.0.2'}`; 打开 livetranslate 源后 `/api/status.sources.lastText` 与 `current.text` 为 `第二条译文\n最新一条译文`(原文/箭头/日期头均未混入)。
-  - 测试后已删除合成 `data/`(保持首次运行向导干净), 重启后 `/api/ocrtl-lt={found:false}`(新版便携未配置属正常); 恢复 `sources.livetranslate.enabled=false`; config 里的旧 `liveTranslateDir` 未改动, 靠自动发现工作; 插件仍只启用 camera-path/friend-welcome。
+  - 测试后已删除合成 `data/`(保持首次运行向导干净), 重启后 `/api/ocrtl-lt={found:false}`(新版便携未配置属正常); 恢复 `sources.livetranslate.enabled=false`; 本机 `config.json` 的 `ocrtl.liveTranslateDir` / `sources.livetranslate.transcriptsDir` 随后从失效的 `C:\Users\10166\...` 改为下载的新版便携根与其 `data\transcripts`(自动发现仍保留给默认安装/Downloads/未改配置); 插件仍只启用 camera-path/friend-welcome。
   - 旧版回归由 `backend-flow` 既有 LiveTranslate 听写用例继续覆盖(见 smoke); `frontend-boot` 增 v1.0.2 静态约束(统一兼容层/听写/状态/GitHub 链接)。
 - 残余/注意:
   - 未替用户走新版首次向导、未下载 ASR/翻译模型、未做实机语音→ASR→LLM→字幕的端到端(只验证了程序启动、配置/记录布局、基于真实写入器格式的解析与运行实例的读取)。用户需先运行下载的新版并配置模型; 首次启动后会自动识别。
   - 只读 TXT; 若用户在 LiveTranslate 里关闭 TXT 只留 SRT/CSV, 我们不会解析(文档提示保留 TXT; 默认开启)。仅译文模式只听写不可用(语音字幕仍可用); 仅原文模式语音字幕不出译文。
   - 自动发现覆盖默认安装目录与 Downloads 下 `LiveTranslate*`; 自定义安装根仍应把 `config.json` 的 `ocrtl.liveTranslateDir` 指到根目录(或 `sources.livetranslate.transcriptsDir` 指到 `data\transcripts`)。
-  - 已下载便携包在 `C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable`(未安装到系统, 未写假配置); 测试合成数据已清。
+  - 已下载便携包在 `C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable`(未安装到系统, 未写假配置; 本机配置已指向它); 测试合成数据已清, 首次运行仍需用户自己按向导配置模型。
 - 关联: `docs/LIVETRANSLATE.md`; 修改 `src/livetranslate-compat.js`(新)、`src/ocrtranslate.js`、`src/dictation.js`、`plugins/livetranslate.js`、`src/main.js`、`src/web/public/app.js`、`scripts/checks/{plugin-behavior,frontend-boot}.js`、文档。
 
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
