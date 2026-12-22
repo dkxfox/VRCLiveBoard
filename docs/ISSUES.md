@@ -64,7 +64,7 @@
 - 性能: (1) `readLanguageMap` 从每次 WAL 变化重查 600 行/重建 1200 键(5.7–10ms)改为按 `id > lastId` 增量并入(1.23ms/新行)、同 sig 0.03ms；首载/DB 变小/`max(id)<lastId`(清空历史后 id 回退)才全量，锁库保留上次映射，README 注明依赖上游 entries 只 INSERT。(2) `recentTranscriptEntries` 加最多 8 个 key 的缓存(文件 size/mtime+DB/WAL sig+limit+lang)与 64KB→256KB 尾读回落，未变命中 5.83→0.91ms，HTTP 回看接口热 7–10→3.0–3.6ms；仅在缺映射时读 asr hint。(3) `displayOpts` 只在 showLang 时读 hint；无新增轮询/定时器。
 - 检查: 160 组随机模糊(突发/长文/多行/未翻译/选项组合/不同上限)全部符合预期(1 组全未翻译+关原文→0 输出是正确)；增量映射与全量在真实 DB 1771 键 0 失配；清空历史 id 回退重载测试通过；`plugin-behavior` 164/0；gates/smoke 见收尾。
 - 残余: 增量映射保留旧键(覆盖更广；若未来上游原地 UPDATE 需重审)；极同毫秒同尺寸改写缓存不命中概率极低；直播中回看仍随新内容重算 ~5–8ms/5s。
-- 关联: DEV-NOTES 476；`src/livetranslate-compat.js`、`plugins/livetranslate.js`、`scripts/checks/plugin-behavior.js`。
+- 关联: DEV-NOTES 476 / commit `a1cdbe5`；`src/livetranslate-compat.js`、`plugins/livetranslate.js`、`scripts/checks/plugin-behavior.js`。
 
 ---
 

@@ -1447,7 +1447,7 @@
   - 触发阈值/批量/冷却为经验值(队列≥3、6s 内≥4 条、冷却 6s、最多 5 条/框); 高级 config 可调; 未在 UI 暴露细项。
   - 未改 release 版本号。
 
-## 476. 474/475 改动后的性能审查与缺陷检查: 语言映射增量 / 回看缓存 / 快节奏原文兜底修正(2026-12-22 晚)
+## 476. 474/475 改动后的性能审查与缺陷检查: 语言映射增量 / 回看缓存 / 快节奏原文兜底修正(2026-12-22 晚, 代码 `a1cdbe5`)
 - 用户: "好，就先这样吧，优化一下改动后的程序性能，检查有无缺陷。"
 - 热路径实测(真实 `data/transcripts` 文件 + Electron 实际 app, 不是估算):
   | 路径 | 改前 | 改后 |
@@ -1470,6 +1470,7 @@
 - 验证:
   - `plugin-behavior` **164 PASS / 0 FAIL**(158 + 6: 缓存命中、变更失效+fr 增量、增量映射、清空历史 id 回退重载、showOriginal=false 兜底跳过、队列清空)。
   - `gates` / `smoke` / `backend-flow` 结果见收尾(本次代码仅改 `src/livetranslate-compat.js` / `plugins/livetranslate.js` + 测试; 无 API/路由/UI 改动)。
+  - 收尾: `gates` **15 PASS / 0 FAIL**; `smoke` **15 PASS / 0 FAIL**(backend-flow **206/0/1**、plugin-behavior **164/0**、capture-host **27/0**)。
   - 真实 app 重启后(18:52, 暂停播放) `GET /api/ocrtl-lt?recent=20`: 16.9ms 首次冷 → 3.0–3.6ms 后续; `/api/config` 仍 `showOriginal:true, showLang:true, fastMode:true`; 日志无异常。
 - 残余/注意: 增量语言映射假设上游 entries 只增不改(v1.0.2 如此); map 增量期间旧键保留(内存随播放时长线性, 电影量级可忽略); `recentCache` 以 TXT size/mtime+DB/WAL sig 失效, 极端同毫秒同尺寸改写不会命中(概率极低, 面板 5s 后会再刷); 直播时历史请求仍约 5–8ms/5s(有新内容必需), 无新内容约 3ms。
 - 关联: DEV-NOTES 474/475; `src/livetranslate-compat.js`、`plugins/livetranslate.js`、`scripts/checks/plugin-behavior.js`。
