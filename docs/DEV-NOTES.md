@@ -1352,7 +1352,7 @@
   - 既有 `applyLang: Cannot read properties of undefined (reading 'length')` 每页加载一次(历史已知, 非性能; 未在本次范围)。
 - 关联: SESSION 2026-12-20; ISSUES M-20261220-01; 修改 `fx.js`、`index.html`、`app.js`、`mixer-page.js`、`startup-test.html`、`splash.js`、`camera-path/index.js`、`vrcstatus.js`、`web/server.js`、`sources/media.js`、`pyhelper.js`、`pinyin.js`、`main.js`、`pluginsys/manager.js`、`pluginsys/vrclog.js`、`mocap/service.js`、`diagperf.js`、`scripts/checks/{frontend-boot,plugin-behavior,backend-flow}.js`。
 
-## 473. LiveTranslate v1.0.2 适配: 新 data 布局 + 按天 TXT 字幕记录 + 新旧格式兼容(2026-12-22)
+## 473. LiveTranslate v1.0.2 适配: 新 data 布局 + 按天 TXT 字幕记录 + 新旧格式兼容(2026-12-22, 代码 `169f8db`)
 - 用户: "https://github.com/TheDeathDragon/LiveTranslate/releases/tag/v1.0.2 我们依赖的live translate 最近发了新的更新，下载下来检查新版适配性。"
 - 下载与核对:
   - 发布 v1.0.2(2026-12-14; 非预发布), 资产 `LiveTranslate-stable-Portable.zip` 101.41MB / 106,335,050 字节; 下载后 SHA-256 = `d64b99e1bb055b5d282abdd1ba6112d9428526933b85f743e2e55cd6a11bb348`, 与 GitHub Release API asset `digest` 完全一致。
