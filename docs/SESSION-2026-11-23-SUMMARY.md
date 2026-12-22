@@ -1,6 +1,6 @@
-# SESSION 进度总结（最后更新 2026-12-20；文件名沿用 2026-11-23）
+# SESSION 进度总结（最后更新 2026-12-22；文件名沿用 2026-11-23）
 
-> 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–472** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
+> 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–473** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
 > 当前代码基线：`9d87336`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检；`main`/`origin` 与工作区状态以 `git log` / `git status` 为准）。
 > **重要：混音台尚未发布。** 公开最新 Release 仍是 2026-10-30 的 **v1.4.8「补漏」EA**（发布点 `04755fd`），发行包内没有混音台；`package.json` / `version.json` / README 仍是 1.4.8。下一版本未定，1.5.0「月光」目前只是 PLANNED 主题卡。
 > 本机（2026-12-17 笔记本）：无系统 Node/npm，使用 DSH 自带 Node v24.22.3 直接跑脚本；无 VB-CABLE。
@@ -18,6 +18,7 @@
 - 好友欢迎 v1.4.0（2026-12-19 晚）：多人连进升级——匹配好友全部排队（不再 busy 丢弃），相邻进房间隔≤窗口即进入连进加速（每片秒数/轮播次数/好友间停顿可调，自适应切换）；`burstMode` 可选 `queue`（全部排队）或 `cutoff`（同批≥2 人从本批第一位进房起截止、到点不发新句并清队）；单人保持原节奏。插件卡「设置」自定义表格新增「多人连进设置」（`getBurstConfig/saveBurstConfig`）；`manifest.json` 升 1.4.0，`plugin-behavior` 假时钟扩到 99/0。23:15 重启：1.4.0 因目录哈希变化授权失效(预期) → 已 `/api/plugins/approve` + `/enable`，approved/enabled=true；默认连进配置已保存；`getRows` 11 人、`getWelcomeStatus` 空闲。**更正**：名单/设置 UI 实际是 `app.js` 的 `__plgset_friend_welcome` 自定义表格，可用；旧式 panel 不支持不影响（此前 469 说“名单编辑不可用”有误，已改文档）。详见 DEV-NOTES 470 / ISSUES M-20261219-03。
 - 界面小优化（2026-12-19 晚）：混音台工具栏按「布局/预设/操作」分组、「监听输出」独立一行加宽（不截断）、Cue 增加分区标题+说明、更多设置移到底部、按钮 title/关键文案修正（虚拟跳线输出动态、定时/提前量、-∞）；公告板 `#bdText` 输入即时同步 `#bdPrev`/列表摘要/摘要页/宽度上限（`width:auto + maxWidth:n ch`），不自动保存；去掉未实现的“拖动”提示。三语 937→948；GBOOT 加断言；真实浏览器 926/1256 截图复核；门禁 15/0、冒烟 15/0。详见 DEV-NOTES 471。
 - 全量性能体检（2026-12-20，详见 DEV-NOTES 472 / ISSUES M-20261220-01）：真机空转（VRChat 关、4 源全关、camera-path+friend-welcome 启用、动效开）**主 10.9%+GPU 20.9%+渲染 22.9%≈55% 单核 → 主 0.5%+渲染 0.9%+GPU 1.7%+utility 0.2%=3.3%**；主因软件渲染下星空 300 粒子 rAF + `.breathe` CSS 动画，另修 camera-path 1Hz 全读日志+探测、ports/check 多重 tasklist/netstat、vrcstatus 整读 2.78MB 日志、media 禁用仍常驻 Python、同步 Python 探测、启动拼音 9–13s 同步 parse、插件双扫+三口径 hash、diagperf 常驻采样、特殊视频 interval 泄漏、mixer/status/mocap/video/startup-test 等。启动「启动中→就绪」10–14s→1–2s；ports fresh 630–940ms→76–178ms；media 0/1/0 无残留；拼音改首次使用才 warmup（1.8s/本次热，使用前不占 68MB）；GBOOT/plugin-behavior/backend-flow 增性能回归断言。
+- LiveTranslate v1.0.2 适配（2026-12-22，详见 DEV-NOTES 473 / ISSUES M-20261222-01 / `docs/LIVETRANSLATE.md`）：新版（v1.0.0+）数据搬到 `<根>/data`，字幕记录默认改按天 `livetrans_YYYY-MM-DD.txt`（默认 both 块）→ 旧代码状态/字幕源/听写三处同时失效。已下载并校验 Portable.zip（SHA-256 与 GitHub digest 一致，解压到 `Downloads\LiveTranslate-stable-Portable`，release-id 1.0.2，离屏启动确认 data 布局）；新增 `src/livetranslate-compat.js` 统一兼容新旧目录/设置/文件/解析；状态、字幕源、听写接入；配置路径失效自动发现 `%LocalAppData%\LiveTranslate` 与 Downloads 便携包；下载按钮改 GitHub Releases；文档/使用说明同步。
 
 ## 1. 已完成功能
 
@@ -60,6 +61,7 @@
 - 好友欢迎 v1.4.0（2026-12-19，详见 DEV-NOTES 470 / 功能卡 F-20261219-01 / ISSUES M-20261219-03）：`plugin-behavior` 99/0（+22 假时钟断言：单人旧节奏、三人连进 queue 6 句 @0/6/10/13/17/20s、窗口外不加速仍排队、cutoff 12s 只发 3 句、异常复位、设置夹取）；`i18n-check` 937、`frontend-boot`/`html-inline-check`/`plugin-check` 通过；`smoke` 15/0（plugin-behavior 99/0、backend-flow 200/0/1、capture-host 26/0/1，VRChat 未运行窗口用例 SKIP）；23:15 重启后重新授权+启用 friend-welcome 1.4.0 成功、默认配置（queue/8s/3s/1 轮/1s/20s）已落盘、getRows 仍 11 人；Edge headless 真实 UI 验证：11 行名单+连进表单正常、默认读回 8/queue/3/1/1/20、改 7/cutoff/4/2/0/15 保存成功（API 7000/4000/2/0/cutoff/15000）并恢复默认。VRChat 23:03 已退出，待下次开游戏观察真实多人进房。
 - 界面小优化（2026-12-19，详见 DEV-NOTES 471）：混音台分组/监听行/ Cue 分区/高级设置移到底/文案与 title；公告板预览随编辑同步（不自动保存）。`i18n-check` 948、`frontend-boot`（含公告板同步+混音台结构断言）、`html-inline-check`/`ui-wiring` 通过；Edge headless 926/1256px 截图复核无横向溢出；`gates` 15/0；`smoke` 15/0（backend 200/0/1、plugin-behavior 99/0、capture-host 26/0/1）。
 - 全量性能体检（2026-12-20，详见 DEV-NOTES 472）：最终重启后 60s 空转 3.3% 单核（基线 54.8%），第二 60s 句柄稳定（主 1186→1184、渲染 364→364）；启动 1–2s；ports fresh 76–178ms/cached 1ms；mocap 85→3ms；media 启用→1 个 smtc/禁用→0 个、快速 on/off 无残留；拼音首次 782ms 返回、后台 1.8s 就绪后 25ms、启动不再预热；`gates` 15/0；`smoke` 15/0（backend-flow 203/0/1、plugin-behavior 102/0、capture-host 26/0/1，VRChat 窗口 SKIP）。
+- LiveTranslate v1.0.2（2026-12-22，详见 DEV-NOTES 473）：上游 `transcript_writer.py` 实产 5 组样例验证解析；`plugin-behavior` 115/0（+13）；真实 app 临时合成新版 data+TXT：启动日志自动识别 `...\data\transcripts\livetrans_2026-12-22.txt`，`/api/ocrtl-lt`→`layout:v1, version:1.0.2, model:deepseek-flash`，字幕源 `lastText=第二条译文\n最新一条译文`；测试后已删合成 data、源恢复关闭，`found:false`。门禁/冒烟结果见本次收尾。
 - 前一轮（原主力机，2026-11-28/12-01）实测：CABLE 往返约 100–126ms；192kHz/24bit、598MB FLAC 单/双 Cue 1.00–1.01x；并发/单核 BelowNormal 模拟 0.98–1.01x；Cue 运行中音量 1→0.2 时 status level 0.29999→0.05999、PID 不变（DEV-NOTES 430/431/449/460）。
 - 详细记录：DEV-NOTES **449–464**。
 
@@ -78,6 +80,7 @@
 - 运镜与 Cue 仍是近似同步，不是采样级锁定；独立 camera-path 0.5.0 是实验插件，不在当前发布包。
 - 文件选择器只在桌面 Electron 可用；Lite/Node 环境仍可手输路径。
 - 性能体检残余（2026-12-20）：VRChat 未运行，OSCQuery 在线联动与日志持续增长只做了 mock/临时日志单测；拼音首次使用仍会同步 parse 整句引擎（本次热 1.8s，冷盘历史 9–13s，+~78MB）；未启用的 weather/bilibili/netease 与 scheduled-board showSequence 取消、`/api/special/upload` 整包内存缓冲仅审计未改；混音台引擎 30Hz 写串口/文件与 UI 20Hz 未实机听感验证。
+- LiveTranslate v1.0.2 残余（2026-12-22）：未替用户走新版首次向导/下载模型/真实语音端到端；只读 TXT（默认开启；仅 SRT/CSV 不支持）；仅译文模式听写不可用；自定义安装根需把 `ocrtl.liveTranslateDir` 指到含 data 的根；已下载便携包未安装、未写假配置。
 
 ## 4. 下次优先做
 

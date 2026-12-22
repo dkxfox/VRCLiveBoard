@@ -450,6 +450,92 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
     }
   } catch (e) { ok(false, '日志增量解析断言异常: ' + e.message); }
 
+  // ===== LiveTranslate v1.0.2 兼容(2026-12-22) =====
+  // v1.0.0 起数据目录变为 <根>/data, 字幕记录默认改为按天 livetrans_YYYY-MM-DD.txt(默认 原文+译文 块)。
+  // 这里用与上游 transcript_writer.py 相同格式的文本验证: 译文源/听写/状态检测同时支持新旧布局与新旧格式。
+  try {
+    const os2 = require('os');
+    const ltc = require(path.join(ROOT, 'src', 'livetranslate-compat.js'));
+    const ltPlugin = require(path.join(ROOT, 'plugins', 'livetranslate.js'));
+    const { Dictation } = require(path.join(ROOT, 'src', 'dictation.js'));
+    const ocr = require(path.join(ROOT, 'src', 'ocrtranslate.js'));
+    const base = fs.mkdtempSync(path.join(os2.tmpdir(), 'vrcb-lt102-'));
+    try {
+      const root = path.join(base, 'root');
+      const trDir = path.join(root, 'data', 'transcripts');
+      fs.mkdirSync(trDir, { recursive: true });
+      fs.mkdirSync(path.join(root, 'current'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'current', 'release-id.txt'), '1.0.2\n');
+      fs.writeFileSync(path.join(root, 'current', 'LiveTranslate.exe'), 'stub');
+      const settings = {
+        models: [{ name: 't', api_base: 'https://api.deepseek.com/v1', api_key: 'x', model: 'deepseek-flash' }],
+        active_model: 0, target_language: 'zh', transcript_content: 'both', transcript_formats: ['txt'], transcript_split: 'daily'
+      };
+      fs.writeFileSync(path.join(root, 'data', 'user_settings.json'), JSON.stringify(settings), 'utf8');
+      const daily = path.join(trDir, 'livetrans_2026-12-22.txt');
+      const block = '--- 2026-12-22 16:48:56 ---\n\n[16:48:56] Hello world\n  -> 你好世界\n\n[16:48:56] No translation here\n\n[16:48:56] Second line\n  -> 第二句\n\n';
+      fs.writeFileSync(daily, block, 'utf8');
+      ltc._resetAutoCacheForTest();
+      const st = ltc.loadSettings({ liveTranslateDir: root, noAuto: true });
+      ok(st.found && st.layout === 'v1' && st.version === '1.0.2' && st.settingsPath === path.join(root, 'data', 'user_settings.json'), 'LiveTranslate v1.0.2: 识别 <根>/data/user_settings.json 与 release-id 1.0.2');
+      const gs = ocr.getLtStatus({ liveTranslateDir: root });
+      ok(gs.found && gs.model === 'deepseek-flash' && gs.targetLang === 'zh' && gs.layout === 'v1' && gs.version === '1.0.2', 'LiveTranslate v1.0.2: 状态检测在 data 布局下仍读出模型/目标语言(实得 ' + JSON.stringify(gs) + ')');
+      const filesTr = ltc.listTranscriptFiles({ transcriptsDir: trDir, kind: 'translation', noAuto: true });
+      ok(filesTr.length === 1 && filesTr[0].kind === 'daily', 'LiveTranslate v1.0.2: 识别默认按天 livetrans_YYYY-MM-DD.txt');
+      const tr = ltc.translationsFromText(block, 2, { kind: 'daily', content: 'both' });
+      ok(tr === '你好世界\n第二句', 'LiveTranslate v1.0.2: both 块只取 -> 译文, 未翻译的原文件不混进字幕(实得 ' + JSON.stringify(tr) + ')');
+      const origs = ltc.originalsFromText(block);
+      ok(origs.length === 3 && origs[0].original === 'Hello world' && origs[2].translation === '第二句', 'LiveTranslate v1.0.2: 原文块解析出 3 条原文');
+      const srcNew = ltPlugin.createSource({ enabled: true, transcriptsDir: trDir, liveTranslateDir: root, maxAgeMs: 3600000, lines: 2 }, { info: function () {}, warn: function () {} });
+      ok(srcNew.getText({ vars: {} }) === '你好世界\n第二句', 'LiveTranslate v1.0.2: 语音字幕源能从按天 both 文件取最近 2 条译文');
+      const oldDir = path.join(base, 'old');
+      fs.mkdirSync(oldDir, { recursive: true });
+      fs.writeFileSync(path.join(oldDir, 'livetrans_20261222_120000_translation.txt'), '# Session started at 2026-12-22 12:00:00\n[12:00:01] 旧版译文一\n[12:00:05] 旧版译文二\n', 'utf8');
+      const srcOld = ltPlugin.createSource({ enabled: true, transcriptsDir: oldDir, maxAgeMs: 3600000, lines: 2 }, { info: function () {}, warn: function () {} });
+      ok(srcOld.getText({ vars: {} }) === '旧版译文一\n旧版译文二', 'LiveTranslate 旧版 _translation.txt 仍兼容');
+      const d = new Dictation({ projectDir: ROOT, config: { enabled: true, engine: 'livetranslate', transcriptsDir: trDir, mineOnly: false }, logger: { info: function () {}, warn: function () {} } });
+      d.warmup();
+      ok(d.available && d.ready && /livetrans_2026-12-22\.txt\)$/.test(d.recognizer || ''), '听写: v1.0.2 按天 TXT 被识别为原文来源(' + d.recognizer + ')');
+      ok(d.start().ok === true, '听写: 新版文件可开始');
+      const now = new Date();
+      const hh = function (n) { return ('0' + n).slice(-2); };
+      const ts = hh(now.getHours()) + ':' + hh(now.getMinutes()) + ':' + hh(now.getSeconds());
+      fs.appendFileSync(daily, '\n[' + ts + '] 新版听写这一句\n  -> 英文译文不应进入原文\n\n', 'utf8');
+      const r = await d.stop(0);
+      ok(r.text === '新版听写这一句', '听写: 新版 both 文件只取原文行, 不把 -> 译文/日期头当语音(实得 ' + JSON.stringify(r.text) + ')');
+      d.close();
+      const rootTr = path.join(base, 'rootTr');
+      const trOnlyDir = path.join(rootTr, 'data', 'transcripts');
+      fs.mkdirSync(trOnlyDir, { recursive: true });
+      fs.writeFileSync(path.join(rootTr, 'data', 'user_settings.json'), JSON.stringify(Object.assign({}, settings, { transcript_content: 'translation' })), 'utf8');
+      fs.writeFileSync(path.join(trOnlyDir, 'livetrans_2026-12-22.txt'), '--- 2026-12-22 12:00:00 ---\n\n[12:00:01] 仅译文一\n[12:00:02] 仅译文二\n', 'utf8');
+      const d2 = new Dictation({ projectDir: ROOT, config: { enabled: true, engine: 'livetranslate', transcriptsDir: trOnlyDir, mineOnly: false }, logger: { info: function () {}, warn: function () {} } });
+      d2.warmup();
+      ok(d2.available === false, '听写: 仅译文模式不会把译文当原文(不可用并给出设置提示)');
+      d2.close();
+      const srcTr = ltPlugin.createSource({ enabled: true, liveTranslateDir: rootTr, maxAgeMs: 3600000, lines: 2 }, { info: function () {}, warn: function () {} });
+      ok(srcTr.getText({ vars: {} }) === '仅译文一\n仅译文二', '语音字幕源: v1.0.2 仅译文 TXT 也能读出译文');
+      // 自动发现: 配置路径失效时, 能找到 %LOCALAPPDATA%\LiveTranslate\data 的默认安装版
+      const laBase = path.join(base, 'localappdata');
+      const laRoot = path.join(laBase, 'LiveTranslate');
+      fs.mkdirSync(path.join(laRoot, 'data', 'transcripts'), { recursive: true });
+      fs.writeFileSync(path.join(laRoot, 'data', 'user_settings.json'), JSON.stringify(settings), 'utf8');
+      const oldLa = process.env.LOCALAPPDATA;
+      process.env.LOCALAPPDATA = laBase;
+      ltc._resetAutoCacheForTest();
+      try {
+        const auto = ltc.loadSettings({ liveTranslateDir: path.join(base, 'does-not-exist') });
+        ok(auto.found && auto.layout === 'v1' && auto.root === laRoot, 'LiveTranslate v1.0.2: 配置路径失效时可自动发现 %LOCALAPPDATA%\\LiveTranslate\\data');
+      } finally {
+        if (oldLa === undefined) delete process.env.LOCALAPPDATA; else process.env.LOCALAPPDATA = oldLa;
+        ltc._resetAutoCacheForTest();
+      }
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+      ltc._resetAutoCacheForTest();
+    }
+  } catch (e) { ok(false, 'LiveTranslate v1.0.2 兼容断言异常: ' + e.message); }
+
   console.log('[plugin-behavior] pass=' + pass + ' fail=' + fail + (skip ? (' skip=' + skip) : ''));
   process.exit(fail ? 1 : 0);
 })().catch(function (e) { console.log('  FAIL 行为门禁自身异常: ' + ((e && e.stack) || e)); process.exit(1); });

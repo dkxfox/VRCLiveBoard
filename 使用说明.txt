@@ -203,9 +203,21 @@ VRCLiveBoard 是一个 Windows 小工具。把它开着,你玩 VRChat 的时候,
      详细步骤、实测数据与排错见 docs/LOCAL-VISION.md。
 
 如何安装 LiveTranslate(仅供语音字幕):
-  1. 环境检测卡里点"下载 LiveTranslate", 打开作者合集页下载;
-  2. 解压运行一次, 按首次引导配置好翻译模型;
-  3. 回到控制台点"重新检测", 显示"已配置"即可。
+  v1.0.2 起 LiveTranslate 改版(无需 Python):
+  1. 环境检测卡里点"下载 LiveTranslate"打开 GitHub Releases, 下载
+     LiveTranslate-stable-Setup.exe(推荐安装版)或 LiveTranslate-stable-Portable.zip;
+  2. 安装(默认到 %LocalAppData%\LiveTranslate)或解压后运行一次, 按首次引导
+     配置好识别与翻译模型;
+  3. v1.0.2 的设置/字幕记录在安装根的 data 目录:
+       data\user_settings.json  设置(含 API key, 勿外传)
+       data\transcripts\        字幕记录(默认按天 livetrans_YYYY-MM-DD.txt)
+     旧版直接放在程序根目录/transcripts 的布局仍兼容; 路径失效时会自动找
+     %LocalAppData%\LiveTranslate 或 下载目录\LiveTranslate*;
+     自定义目录请让 config.json 的 ocrtl.liveTranslateDir 指向包含 data 的那一层。
+  4. 回到控制台点"重新检测", 显示"已配置"即可; 再打开"语音字幕"开关。
+  5. 字幕记录请保留 TXT(默认开启; 默认"原文+译文"同时够字幕与听写用)。
+     若在 LiveTranslate 里只选 SRT/CSV 或只选"仅译文", 语音字幕/听写会读不到
+     对应内容, 控制台会提示; 只选"仅译文"时听写不可用。
 
 ------------------------------------------------------------
   六、网易云歌词精确同步(CDP)

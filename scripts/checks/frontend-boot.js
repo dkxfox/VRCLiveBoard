@@ -628,6 +628,20 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     if (rSplashTest.indexOf('var iv=0;var t=setTimeout') < 0) problems.push('startup-test 预览 iframe 的 interval 仍可能泄漏');
   } catch (e) { problems.push('性能回归约束断言异常: ' + e.message); }
 
+  // LiveTranslate v1.0.2 适配约束(2026-12-22): 新数据目录/按天 TXT/状态读取必须走统一兼容层, 下载按钮指向 GitHub Releases.
+  try {
+    const rLtCompat = fs.readFileSync(path.join(ROOT, 'src', 'livetranslate-compat.js'), 'utf8');
+    const rLtPlugin = fs.readFileSync(path.join(ROOT, 'plugins', 'livetranslate.js'), 'utf8');
+    const rDict = fs.readFileSync(path.join(ROOT, 'src', 'dictation.js'), 'utf8');
+    const rOcr = fs.readFileSync(path.join(ROOT, 'src', 'ocrtranslate.js'), 'utf8');
+    const rApp2 = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
+    if (rLtCompat.indexOf('livetrans_\\d{4}-\\d{2}-\\d{2}') < 0 || rLtCompat.indexOf("path.join(root, 'data', 'user_settings.json')") < 0) problems.push('LiveTranslate 兼容层缺少 v1.0.2 按天 TXT / data 设置路径');
+    if (rLtPlugin.indexOf("require('../src/livetranslate-compat')") < 0) problems.push('LiveTranslate 语音字幕源未走 v1.0.2 兼容层');
+    if (rDict.indexOf("require('./livetranslate-compat')") < 0) problems.push('听写未走 LiveTranslate v1.0.2 兼容层(会认不出按天 TXT)');
+    if (rOcr.indexOf('ltCompat.loadSettings') < 0) problems.push('LiveTranslate 状态检测未兼容 data/user_settings.json');
+    if (rApp2.indexOf('https://github.com/TheDeathDragon/LiveTranslate/releases') < 0) problems.push('LiveTranslate 下载按钮仍指向旧链接');
+  } catch (e) { problems.push('LiveTranslate v1.0.2 适配约束断言异常: ' + e.message); }
+
   console.log('[G-BOOT frontend-boot] 前端启动: 顶层加载 ' + (problems.length ? '有异常' : '正常') + ' / 控件桩 ' + ids.size + ' 个 id');
 for (const p of problems) console.log('  -> FAIL ' + p);
   process.exitCode = problems.length ? 1 : 0; // 用 exitCode: process.exit 在管道下会丢掉未刷新的输出

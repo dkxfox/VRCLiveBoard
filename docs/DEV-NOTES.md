@@ -11,8 +11,8 @@
 
 - 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
 - 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
-- 当前开发窗口: 条目 **349–472**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**; **好友欢迎 1.4.0 多人连进见 470**; **混音台/公告板界面优化见 471**; **全量性能体检见 472**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
+- 当前开发窗口: 条目 **349–473**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**; **好友欢迎 1.4.0 多人连进见 470**; **混音台/公告板界面优化见 471**; **全量性能体检见 472**; **LiveTranslate v1.0.2 适配见 473**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
 - 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
@@ -1352,6 +1352,41 @@
   - 既有 `applyLang: Cannot read properties of undefined (reading 'length')` 每页加载一次(历史已知, 非性能; 未在本次范围)。
 - 关联: SESSION 2026-12-20; ISSUES M-20261220-01; 修改 `fx.js`、`index.html`、`app.js`、`mixer-page.js`、`startup-test.html`、`splash.js`、`camera-path/index.js`、`vrcstatus.js`、`web/server.js`、`sources/media.js`、`pyhelper.js`、`pinyin.js`、`main.js`、`pluginsys/manager.js`、`pluginsys/vrclog.js`、`mocap/service.js`、`diagperf.js`、`scripts/checks/{frontend-boot,plugin-behavior,backend-flow}.js`。
 
+## 473. LiveTranslate v1.0.2 适配: 新 data 布局 + 按天 TXT 字幕记录 + 新旧格式兼容(2026-12-22)
+- 用户: "https://github.com/TheDeathDragon/LiveTranslate/releases/tag/v1.0.2 我们依赖的live translate 最近发了新的更新，下载下来检查新版适配性。"
+- 下载与核对:
+  - 发布 v1.0.2(2026-12-14; 非预发布), 资产 `LiveTranslate-stable-Portable.zip` 101.41MB / 106,335,050 字节; 下载后 SHA-256 = `d64b99e1bb055b5d282abdd1ba6112d9428526933b85f743e2e55cd6a11bb348`, 与 GitHub Release API asset `digest` 完全一致。
+  - 解压到 `C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable`(zip 留在 Downloads): 根有 `LiveTranslate.exe` + `Update.exe` + `.portable` + `current/`; `current/release-id.txt=1.0.2`, `sq.version` 1.0.2; `_internal/config.yaml` 默认 ASR=sherpa/sensevoice-int8、translation.model=deepseek-flash。对照上游 tag `v1.0.2` 源码(`paths.py`/`transcript_writer.py`/`main.py`)和 CHANGELOG。
+  - 实际可执行文件冒烟(`QT_QPA_PLATFORM=offscreen`, 隐藏窗口, 14s 后终止并清理): 日志 `LiveTranslate starting...` / `Config loaded: ASR=sherpa/sensevoice-int8, Translator=deepseek-flash (default)`; 在便携根自动创建 `data/logs`、`data/models`、`.instance.lock` → 证实新数据根是 `<便携根>\data`。未走首次向导/未下载模型(避免替用户配置/占盘)。
+- 新版破坏点(v1.0.0 大改; v1.0.2 仅修 DPI 位置与请求 UA):
+  - 设置从 `<根>\user_settings.json` → `<根>\data\user_settings.json`(安装版 `%LocalAppData%\LiveTranslate\data`);
+  - 字幕记录从 `<根>\transcripts\livetrans_YYYYMMDD_HHMMSS_{original,translation,all}.txt` → `<根>\data\transcripts\livetrans_YYYY-MM-DD.txt`(默认按天、`transcript_content=both` 原文+译文块)或按会话 `..._HHMMSS.txt`; 另写 `transcripts.db`(SQLite, 供其记录窗口);
+  - 旧版 `_original.txt`/`_translation.txt`/`_all.txt` 默认不再产出 → 原字幕源只认 `_translation`、听写只认 `_original`、状态只读 `<根>/user_settings.json`, 会三者同时失效(用户升级后表现为"未检测到/字幕没反应/听写没反应")。
+  - 其他: 安装版/便携包不再用 Python/uv; 默认 ASR 改 sherpa CPU; 新 OBS 源/记录窗口/Anki 等与我们的只读 TXT 接入无关; 旧悬浮窗类名调研(OCR 已退役)不适用新版界面。
+- 适配:
+  - 新增 `src/livetranslate-compat.js`: 统一解决路径/设置/文件选择/解析。
+    * 设置: 依次找 `<根>/data/user_settings.json`、`<根>/user_settings.json`、`<根>/current/data/user_settings.json`; 返回 `layout(v1|legacy)`、`version(current/release-id.txt)`。
+    * 目录: 接受根目录 / data / current / transcripts / 直接 transcripts; 兼容旧根 `transcripts` 与新根 `data/transcripts`; `transcriptsDir` 显式目录近 24h 有文件时优先(测试隔离), 否则自动发现 `%LOCALAPPDATA%\LiveTranslate`、`%LOCALAPPDATA%\Programs\LiveTranslate`、用户 Downloads 下含 `LiveTranslate` 的目录(及一层子目录)。
+    * 文件: 识别新 daily/session TXT + 旧 `_translation`/`_original`/`_all`; 忽略 SRT/CSV(默认 TXT 开启); 只在文件尾读最多 256KB。
+    * 解析: 忽略 `--- 日期 ---`/`# Session` 头; `[HH:MM:SS] 原文` 后 `  -> 译文` 归为同一条; 译文/原文多行续行; 旧 `_all` 的 `[ts] -> 译文` 也兼容。
+    * 语义: 语音字幕源在 `both` 下只取 `->` 译文(未翻译的原文块跳过, 对齐旧 `_translation` 行为)、`translation` 模式取 [时间] 行; 听写只取 `[时间]` 原文, 忽略 `->` 行与头; `translation` 模式的新 TXT 不会被听写误当原文(会报不可用并提示改设置)。
+  - `src/ocrtranslate.js`: `loadLiveTranslateSettings` 走 `ltCompat.loadSettings`; `getLtStatus` 新增 `layout`/`version`; 新布局下状态可正确显示 model/target。
+  - `plugins/livetranslate.js` (0.2.0): 新版按天/会话 TXT、旧 `_translation`/`_all` 均可取最近 N 条译文; 不再全读文件。
+  - `src/dictation.js`: `ltOpts/ltDir/ltNewest/readLtLines` 走兼容层; 新版 both 文件只取原文行; 跨天/新会话自动切文件; 修正 append 偏移/短读/fd 关闭; 无可用原文 TXT 时给出"保留 TXT、内容选原文+译文或仅原文"提示。
+  - `src/main.js`: 加载 livetranslate 源时把 `ocrtl.liveTranslateDir` 浅拷贝进配置(不写入用户 config); `app.js` 下载按钮改指 GitHub Releases; `使用说明.txt`/README/LIVETRANSLATE/THIRD-PARTY 同步新版安装与 data 路径。
+- 验证:
+  - 用上游 v1.0.2 `transcript_writer.py`(项目 `.pydist` Python 3.12) 实际生成 5 组样例(daily-both / daily-translation / daily-original / session-both / srt+csv) → 我们的译文/原文提取与上游格式一致; both 下译文为 `你好世界\n第二句`, 未翻译块不混入; 原文 3 条正确; 旧 `_translation` 仍可用。
+  - `scripts/checks/plugin-behavior.js` +13 条断言(115/0): data 设置+release-id、`getLtStatus`、按天 TXT 识别、both 取译文、原文、新/旧字幕源、听写新版只取原文、仅译文模式听写不可用、仅译文 TXT 字幕可用、`%LOCALAPPDATA%` 自动发现。
+  - **真实运行实例**(把临时合成 settings+TXT 放到下载的新版便携根 `data/` 后重启): 启动日志自动出现 `[听写] 复用 LiveTranslate: ...\LiveTranslate-stable-Portable\data\transcripts\livetrans_2026-12-22.txt`; `/api/ocrtl-lt` 与 `/api/env.livetranslate` 均返回 `{found:true, model:'deepseek-flash', targetLang:'zh', layout:'v1', version:'1.0.2'}`; 打开 livetranslate 源后 `/api/status.sources.lastText` 与 `current.text` 为 `第二条译文\n最新一条译文`(原文/箭头/日期头均未混入)。
+  - 测试后已删除合成 `data/`(保持首次运行向导干净), 重启后 `/api/ocrtl-lt={found:false}`(新版便携未配置属正常); 恢复 `sources.livetranslate.enabled=false`; config 里的旧 `liveTranslateDir` 未改动, 靠自动发现工作; 插件仍只启用 camera-path/friend-welcome。
+  - 旧版回归由 `backend-flow` 既有 LiveTranslate 听写用例继续覆盖(见 smoke); `frontend-boot` 增 v1.0.2 静态约束(统一兼容层/听写/状态/GitHub 链接)。
+- 残余/注意:
+  - 未替用户走新版首次向导、未下载 ASR/翻译模型、未做实机语音→ASR→LLM→字幕的端到端(只验证了程序启动、配置/记录布局、基于真实写入器格式的解析与运行实例的读取)。用户需先运行下载的新版并配置模型; 首次启动后会自动识别。
+  - 只读 TXT; 若用户在 LiveTranslate 里关闭 TXT 只留 SRT/CSV, 我们不会解析(文档提示保留 TXT; 默认开启)。仅译文模式只听写不可用(语音字幕仍可用); 仅原文模式语音字幕不出译文。
+  - 自动发现覆盖默认安装目录与 Downloads 下 `LiveTranslate*`; 自定义安装根仍应把 `config.json` 的 `ocrtl.liveTranslateDir` 指到根目录(或 `sources.livetranslate.transcriptsDir` 指到 `data\transcripts`)。
+  - 已下载便携包在 `C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable`(未安装到系统, 未写假配置); 测试合成数据已清。
+- 关联: `docs/LIVETRANSLATE.md`; 修改 `src/livetranslate-compat.js`(新)、`src/ocrtranslate.js`、`src/dictation.js`、`plugins/livetranslate.js`、`src/main.js`、`src/web/public/app.js`、`scripts/checks/{plugin-behavior,frontend-boot}.js`、文档。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1487,5 +1522,6 @@
 | 470 | 2026-12-19 | 好友欢迎 v1.4.0: 多人连进自动加速 + 挨个排队 / 超时截止 |
 | 471 | 2026-12-19 | 界面小优化: 混音台排版/文案 + 公告板预览随编辑同步 |
 | 472 | 2026-12-20 | 全量性能体检: 空转 CPU 55%→3.3%、启动 10–14s→1–2s、泄漏/阻塞清理 |
+| 473 | 2026-12-22 | LiveTranslate v1.0.2 适配: 新 data 布局 + 按天 TXT 字幕记录 + 新旧格式兼容 |
 
 <!-- DEV-NOTES-INDEX:END -->

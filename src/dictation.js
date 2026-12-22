@@ -1,7 +1,8 @@
 'use strict';
 // 语音听写(切片 2, 2026-09-28): 把"握拳 -> 说话 -> 松手"之间的语音变成文字, 交给聊天框。
 // 三个引擎(按精度/依赖从好到差):
-//   · livetranslate: **复用已装的 LiveTranslate**(SenseVoice ASR, 精度最好) —— 读它的 _original.txt(原文, 不是译文),
+//   · livetranslate: **复用已装的 LiveTranslate**(SenseVoice ASR, 精度最好) —— 读它的 TXT 原文(旧 _original.txt;
+//     v1.0.2 默认按天 livetrans_YYYY-MM-DD.txt 里 "[时间] 原文" 行, 不是 "-> 译文"),
 //     只在 start/stop 之间新增的那些行算这次说的话。要求用户在 LiveTranslate 里把输入设备选成**麦克风**。
 //   · sapi: Windows 自带离线识别(System.Speech), **零安装**但中文精度一般(用户实机反馈"不好用", 故默认不选它)。
 //   · stub: 测试引擎(不出声, 固定文本), 供门禁与自检用。
@@ -11,6 +12,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
 const readline = require('readline');
+const lt = require('./livetranslate-compat');
 
 const ENGINES = ['livetranslate', 'sapi', 'stub'];
 
@@ -51,29 +53,31 @@ class Dictation {
       transcriptsDir: this.cfg.transcriptsDir || null
     };
   }
-  // ---- LiveTranslate 引擎: 找最新转写文件, 记住读到的位置 ----
-  ltDir() {
-    if (this.cfg.transcriptsDir) return this.cfg.transcriptsDir;
+  // ---- LiveTranslate 引擎: 找最新原文文件, 记住读到的位置 ----
+  // 2026-12-22 适配 v1.0.2: 数据搬到 <根>/data, 字幕默认改为按天 livetrans_YYYY-MM-DD.txt(原文+译文块);
+  // 听写只取 "[HH:MM:SS] 原文" 行, 不再把 "-> 译文" 行/日期头当原文。仍兼容旧 _original.txt / _all.txt。
+  ltOpts() {
+    let transcriptsDir = this.cfg.transcriptsDir || '';
+    let liveTranslateDir = '';
     try {
       const c = JSON.parse(fs.readFileSync(path.join(this.projectDir, 'config.json'), 'utf8').replace(/^\uFEFF/, ''));
-      const d = c && c.sources && c.sources.livetranslate && c.sources.livetranslate.transcriptsDir;
-      if (d) return String(d);
+      if (!transcriptsDir) {
+        const d = c && c.sources && c.sources.livetranslate && c.sources.livetranslate.transcriptsDir;
+        if (d) transcriptsDir = String(d);
+      }
+      if (c && c.ocrtl && c.ocrtl.liveTranslateDir) liveTranslateDir = String(c.ocrtl.liveTranslateDir);
     } catch (e) {}
-    return '';
+    return { transcriptsDir: transcriptsDir, liveTranslateDir: liveTranslateDir };
+  }
+  ltDir() {
+    const o = this.ltOpts();
+    const dirs = lt.transcriptDirectories(o);
+    return dirs.length ? dirs.join('; ') : (o.transcriptsDir || o.liveTranslateDir || '');
   }
   ltNewest() {
-    const dir = this.ltDir();
-    if (!dir || !fs.existsSync(dir)) return null;
-    let best = null;
     try {
-      fs.readdirSync(dir).forEach(function (n) {
-        if (!/^livetrans_.*_original\.txt$/.test(n)) return;
-        const p = path.join(dir, n);
-        const st = fs.statSync(p);
-        if (!best || st.mtimeMs > best.mtimeMs) best = { file: p, size: st.size, mtimeMs: st.mtimeMs };
-      });
+      return lt.newestTranscript(Object.assign({}, this.ltOpts(), { kind: 'original' }));
     } catch (e) { return null; }
-    return best;
   }
   // ---- 进程管理(SAPI 引擎才需要) ----
   warmup() {
@@ -84,7 +88,8 @@ class Dictation {
       this.available = !!n;
       this.ready = !!n;
       this.recognizer = n ? ('LiveTranslate (' + path.basename(n.file) + ')') : null;
-      this.lastError = n ? null : ('没找到 LiveTranslate 的转写文件: ' + (this.ltDir() || '(未配置目录)'));
+      this.lastError = n ? null : ('没找到 LiveTranslate 原文 TXT: ' + (this.ltDir() || '(未配置目录)') +
+        '；v1.0.2 默认写 livetrans_YYYY-MM-DD.txt(设置 > 字幕记录请保留 TXT, 内容选 原文+译文 或 仅原文)');
       if (!n) this.logger.warn('[听写] ' + this.lastError);
       else this.logger.info('[听写] 复用 LiveTranslate: ' + n.file);
       return;
@@ -191,33 +196,39 @@ class Dictation {
   // 读 LiveTranslate 转写文件里「这次说话」新增的部分, 形如 "[11:04:07] 文本"
   // 返回 [{atMs(当天时刻), text}] —— 交给调用方按「我在说话」的窗口过滤(用户反馈: 会把环境里别人的话带进来)
   readLtLines() {
-    const lt = this._lt;
-    if (!lt) return [];
+    let stt = this._lt;
+    if (!stt) return [];
+    try {
+      const n = this.ltNewest();
+      if (n && n.file !== stt.file) { stt = { file: n.file, size: 0, at: Date.now() }; this._lt = stt; }   // 跨天/新会话切文件
+    } catch (e) {}
     let raw = '';
     try {
-      const st = fs.statSync(lt.file);
-      const from = st.size >= lt.size ? lt.size : 0;   // 文件被轮转/截断就整读
-      const fd = fs.openSync(lt.file, 'r');
+      const st = fs.statSync(stt.file);
+      const from = st.size >= stt.size ? stt.size : 0;   // 文件被轮转/截断就整读
+      const fd = fs.openSync(stt.file, 'r');
       const len = Math.max(0, st.size - from);
       const buf = Buffer.alloc(len);
       let read = 0;
-      while (read < len) read += fs.readSync(fd, buf, read, len - read, from + read);
-      fs.closeSync(fd);
-      raw = buf.toString('utf8');
+      try {
+        while (read < len) {
+          const n = fs.readSync(fd, buf, read, len - read, from + read);
+          if (!n) break;
+          read += n;
+        }
+      } finally { try { fs.closeSync(fd); } catch (e) {} }
+      raw = buf.slice(0, read).toString('utf8');
+      stt.size = from + read;
     } catch (e) { return []; }
     const out = [];
     const day = new Date(); day.setHours(0, 0, 0, 0);
-    String(raw).split(/\r?\n/).forEach(function (line) {
-      const m = /^\s*\[(\d{1,2}):(\d{2}):(\d{2})\]\s*(.*)$/.exec(line);
-      if (m) {
-        const atMs = day.getTime() + (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000;
-        const txt = String(m[4] || '').trim();
-        if (txt) out.push({ atMs: atMs, text: txt });
-      } else {
-        const txt = String(line || '').trim();
-        if (txt) out.push({ atMs: Date.now(), text: txt });
-      }
-    });
+    for (const e of lt.originalsFromText(raw)) {
+      const m = /^(\d{1,2}):(\d{2}):(\d{2})$/.exec(String(e.time || ''));
+      if (!m) continue;
+      const atMs = day.getTime() + (Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3])) * 1000;
+      const txt = String(e.original || '').trim();
+      if (txt) out.push({ atMs: atMs, text: txt });
+    }
     return out;
   }
   writeCmd(cmd) {

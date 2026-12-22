@@ -4,6 +4,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const { getCaptureHost } = require('./capturehost');
 const aiPolicy = require('./aiPolicy');
+const ltCompat = require('./livetranslate-compat');
 const VISION_TEST_IMAGE = path.join(__dirname, '..', 'assets', 'local-vision-test.png');
 
 // 游戏截图翻译: 倒计时 -> 截图 VRChat 窗口 -> 多模态视觉模型直接识别并翻译 -> 聊天框输出。
@@ -204,14 +205,17 @@ let lastCapturePath = null;   // 本次截图临时文件(用完即删, M-202609
 // 仅用于「翻译服务(LiveTranslate)」状态检测(语音字幕仍靠它); 截图翻译已不再读取 LiveTranslate 配置。
 function loadLiveTranslateSettings(cfg, logger) {
   try {
-    const dir = (cfg && cfg.liveTranslateDir) || '';
-    const raw = fs.readFileSync(path.join(dir, 'user_settings.json'), 'utf8');
-    const s = JSON.parse(raw.replace(/^\uFEFF/, ''));
+    // 2026-12-22 v1.0.2 适配: 设置从 <根>/user_settings.json 搬到了 <根>/data/user_settings.json(安装版根为
+    // %LocalAppData%\LiveTranslate)。loadSettings 同时支持旧布局/新布局, 并在配置路径失效时自动发现默认安装/便携目录。
+    const loaded = ltCompat.loadSettings({ liveTranslateDir: (cfg && cfg.liveTranslateDir) || '', fresh: true });
+    if (!loaded.found) return null;
+    const s = loaded.settings || {};
     const models = s.models || [];
     const idx = Number(s.active_model) || 0;
     const m = models[idx] || models[0];
     if (!m) return null;
-    return { apiBase: m.api_base || '', apiKey: m.api_key || '', model: m.model || '', proxy: m.proxy || 'none', targetLang: s.target_language || 'zh', systemPrompt: s.system_prompt || '' };
+    return { apiBase: m.api_base || '', apiKey: m.api_key || '', model: m.model || '', proxy: m.proxy || 'none', targetLang: s.target_language || 'zh', systemPrompt: s.system_prompt || '',
+      layout: loaded.layout, version: loaded.version || null, root: loaded.root, settingsPath: loaded.settingsPath };
   } catch (e) { logger.warn('[ocrtl] 读取 LiveTranslate 设置失败: ' + e.message); return null; }
 }
 function captureWindow(cfg, logger) {
@@ -369,7 +373,7 @@ function getLtStatus(cfg) {
     if (!s) return { found: false };
     let host = '';
     try { host = new URL(s.apiBase).hostname; } catch (e) { host = String(s.apiBase); }
-    return { found: true, model: s.model, apiBaseHost: host, targetLang: s.targetLang };
+    return { found: true, model: s.model, apiBaseHost: host, targetLang: s.targetLang, layout: s.layout || null, version: s.version || null };
   } catch (e) { return { found: false }; }
 }
 module.exports = { runOnce, getLtStatus, DEFAULT_BLOCK_WORDS, sanitizeTranslation, checkCaptureReply, captureWindow, buildVisionSystemPrompt, promptModeOf, PROMPT_MODES, visionTranslate, buildVisionPayloads, listVisionModels, testVisionConnection };

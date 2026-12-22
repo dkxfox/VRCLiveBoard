@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-20 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–472）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472。
+> **2026-12-22 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–473）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473。
 
 ## 卡片模板
 
@@ -19,6 +19,22 @@
 - 验证: GATES SUMMARY / 专项断言 / 用户确认
 - 关联: DEV-NOTES 条目号、commit
 ```
+
+---
+
+## 2026-12-22 依赖更新（已适配；未替代用户完成新版首次配置）
+
+### M-20261222-01 【S2】LiveTranslate v1.0.2 数据布局与字幕记录格式变更，旧接入失效
+- 状态: FIXED
+- 严重度: S2（依赖升级后语音字幕/听写/状态检测同时失效；不崩溃）
+- 来源: 用户 2026-12-22 给出 Release 链接："我们依赖的live translate 最近发了新的更新，下载下来检查新版适配性。"
+- 现象（未适配时）: LiveTranslate v1.0.0+ 把可写数据搬进 `<安装根>\data`，字幕记录默认从每次启动一组 `_original/_translation/_all.txt` 改为按天 `livetrans_YYYY-MM-DD.txt`（默认 both 块）；旧代码只认 `.../user_settings.json`、`_translation.txt`、`_original.txt` → 升级后状态"未检测到"、语音字幕无输出、听写无输出。
+- 根因: v1.0.0（2026-12-13）大改版（Velopack 安装/便携包、无需 Python、data 目录、字幕记录重做、默认按天+原文译文块）；v1.0.2（2026-12-14）在其上仅修 DPI 窗口位置与请求 UA。上游源码 tag v1.0.2 的 `paths.py`/`transcript_writer.py` 可证。
+- 改动: 新增 `src/livetranslate-compat.js` 统一新旧路径/设置/文件/解析；`ocrtranslate.js` 状态检测、`plugins/livetranslate.js` 字幕源、`dictation.js` 听写改走它；路径失效时自动发现 `%LocalAppData%\LiveTranslate` 与 Downloads 的 `LiveTranslate*`；支持新版按天/会话 TXT 与旧版三种文件；`translation` 模式听写不误用译文；下载按钮改 GitHub Releases；文档同步。
+- 下载校验: `LiveTranslate-stable-Portable.zip` 101.41MB, SHA-256 `d64b99e1bb055b5d282abdd1ba6112d9428526933b85f743e2e55cd6a11bb348` = GitHub asset digest；解压到 `C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable`，release-id 1.0.2；实际 exe 离屏冒烟确认启动日志/`data` 布局。
+- 验证: 上游 v1.0.2 `transcript_writer.py` 实产 5 组样例解析正确；`plugin-behavior` +13 条 → 115/0；真实实例（临时合成 data+TXT）自动识别新路径并按天文件、`/api/ocrtl-lt`/`/api/env` 返回 `layout=v1,version=1.0.2`、字幕源输出新译文；测试数据清理后恢复 `found:false`/源关闭；`frontend-boot` 静态约束；gates/smoke 见 DEV-NOTES 473。详见 `docs/LIVETRANSLATE.md`。
+- 残余: 未替用户完成新版向导/模型下载/真实语音端到端；只支持 TXT（默认开启；仅 SRT/CSV 不支持）；仅译文模式听写不可用；自定义安装根需配置 `ocrtl.liveTranslateDir`；下载的便携包未安装、未写假配置。
+- 关联: DEV-NOTES 473；`docs/LIVETRANSLATE.md`。
 
 ---
 
