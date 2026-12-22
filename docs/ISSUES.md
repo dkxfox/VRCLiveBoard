@@ -44,7 +44,7 @@
 - 改动: 翻译系统 → 语音字幕新增「显示原文」「开头显示原文语种」两个开关（默认关，`/api/sources` 即时生效并持久化）；格式 `[英语] 原文\n→ 译文`（仅语种 `[英语] 译文`；无译文原文保留）；语种优先只读 `transcripts.db` 每条的 `lang`(en/yue/zh → 英语/粤语…)，否则脚本+`asr_language` 兜底；`plugins/livetranslate.js` 重写为增量读取+队列：每条只显示一次、按字数停留 1.5–6.5s、积压加速、长内容按句读/空白分条（≤144 字/9 行，非空白字符全保留）；`Composer` 增 `onSent` 回执，未真发出不推进（抢占不跳条）；连续相同文本不卡队列；切换选项立即重排当前条。
 - 验证: `plugin-behavior` 140/0（新增格式/语种/DB yue/分条无缺字/停留/onSent/Composer 突发 7 片/切换/相同文本）；`backend-flow` 205/0/1（+2 API）；真实 app 隔离目录 4 条 356 字 → 21.2s 内 7 条全发无截断/无重复；恢复后真实语音逐条约 2s 上屏；gates/smoke 见 DEV-NOTES 474。
 - 残余: 语种依赖 DB（旧版/锁库时脚本兜底，拉丁语系建议固定识别语言）；长条按句读切可能断在引号前；停用 >30s 不补播；节奏自动，未加停留秒数 UI；详见 DEV-NOTES 474。
-- 关联: DEV-NOTES 474；`docs/LIVETRANSLATE.md` §3；`plugins/livetranslate.js` / `src/composer.js` / `src/livetranslate-compat.js` / 翻译系统 UI。
+- 关联: DEV-NOTES 474 / commit `01a4ffb`；`docs/LIVETRANSLATE.md` §3；`plugins/livetranslate.js` / `src/composer.js` / `src/livetranslate-compat.js` / 翻译系统 UI。
 
 ---
 

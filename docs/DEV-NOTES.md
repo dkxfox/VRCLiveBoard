@@ -1387,7 +1387,7 @@
   - 已下载便携包在 `C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable`(未安装到系统, 未写假配置; 本机配置已指向它); 测试合成数据已清, 首次运行仍需用户自己按向导配置模型。
 - 关联: `docs/LIVETRANSLATE.md`; 修改 `src/livetranslate-compat.js`(新)、`src/ocrtranslate.js`、`src/dictation.js`、`plugins/livetranslate.js`、`src/main.js`、`src/web/public/app.js`、`scripts/checks/{plugin-behavior,frontend-boot}.js`、文档。
 
-## 474. 语音字幕增强: 可选显示原文 + 开头标原文语种 + 排队/分条节奏(不丢内容)(2026-12-22)
+## 474. 语音字幕增强: 可选显示原文 + 开头标原文语种 + 排队/分条节奏(不丢内容)(2026-12-22, 代码 `01a4ffb`)
 - 用户: "翻译链路测试通过，我在我们的软件里想增加一个小改进，可以选择显示原文以及在开头显示原文是哪国语言。优化一下显示的节奏和长短，保证不落下内容。"
 - 旧行为的问题: `plugins/livetranslate.js` 每 1.5s 取最新 `lines`(默认 2) 条译文整块返回 → ① 每次滑动窗口都重复上一行（"是的。\n我喜欢…" → "我喜欢…\n明天…"）；② 1.5s 内来 3+ 条只显示最后 2 条，前面的直接跳过；③ 单条多行/超长文本会被 Composer 按 144 字硬截断；④ 只有原文没译文的条目被丢弃；⑤ 无原文、无语种前缀。
 - 显示选项(UI: 翻译系统 → 语音字幕 下, 默认均关，保持旧观感):
@@ -1410,6 +1410,7 @@
   - 恢复后真实 LiveTranslate 持续说话时(默认只译文)日志显示按队列逐条约 2s 上屏("这位王子…" → "他的家里满是…" → "下午好。" → …)，不再出现旧滑窗"上一条+新一条"重复；旧版 `_translation` / 仅译文 TXT 兼容测试通过。
   - Electron 运行时实测 `node:sqlite` 只读真实 `transcripts.db` 成功(600 行 → 1203 键; en 1183 / yue 12 / zh 8；标签 `英语/粤语`)。
   - `frontend-boot` 增静态约束(两个勾选项/保存接线/Composer onSent/队列与分条/兼容层能力)；gates、smoke 见本次收尾。
+  - 收尾结果: `gates` **15 PASS / 0 FAIL**；`smoke` **15 PASS / 0 FAIL**(backend-flow **205 PASS / 0 FAIL / 1 SKIP**、plugin-behavior **140 PASS / 0 FAIL**、capture-host **27 PASS / 0 FAIL**)；真实 app 重启后默认选项继续正常逐条播报、无异常日志。
 - 残余/注意:
   - 语种是"每条原文识别结果"，依赖 LiveTranslate DB(默认会写)；DB 被独占锁/旧版无库时退回脚本+`asr_language`，拉丁语系(法/德/西等)建议把 LiveTranslate 的识别语言设为固定值才准。`yue` 标"粤语"。
   - 长条分片按句读/空白切，可能在引号/括号前断开(不丢字)；后续片不重复 `[语种]`/`→`；整条能放进 144 字内就不拆。
