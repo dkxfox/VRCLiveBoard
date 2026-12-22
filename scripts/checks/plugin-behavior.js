@@ -681,6 +681,30 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
         '回看缓冲: 最新 3 条原文/译文/语种(DB yue→粤语, 未翻译原文也保留) 实得 ' + JSON.stringify(recAll.entries.map(function (x) { return [x.time, x.langLabel, x.original.slice(0, 8), x.translation.slice(0, 8)]; })));
       const rec2 = ltc4.recentTranscriptEntries({ transcriptsDir: dir6 }, 2, 'en');
       ok(rec2.entries.length === 2 && rec2.entries[0].langLabel === 'English' && rec2.entries[1].langLabel === 'Chinese', '回看缓冲: 限制条数/英文界面标签');
+      const recHit = ltc4.recentTranscriptEntries({ transcriptsDir: dir6 }, 10, 'zh-CN');
+      ok(recHit === recAll, '回看缓冲: 文件/DB 未变化时复用缓存结果(不重复解析/查库)');
+      try {
+        const { DatabaseSync } = require('node:sqlite');
+        const db7 = new DatabaseSync(path.join(dir6, 'transcripts.db'));
+        db7.prepare('INSERT INTO entries (session,ts,dur,lang,original,translation) VALUES (?,?,?,?,?,?)').run('s', sec4, 1, 'fr', 'Bonjour le monde.', '你好世界。');
+        db7.close();
+      } catch (e) { ok(false, '回看缓冲: 无法追加测试行: ' + e.message); }
+      fs.appendFileSync(path.join(dir6, 'livetrans_2026-12-22.txt'), '[' + stamp4 + '] Bonjour le monde.\n  -> 你好世界。\n\n', 'utf8');
+      const recNew = ltc4.recentTranscriptEntries({ transcriptsDir: dir6 }, 10, 'zh-CN');
+      ok(recNew.entries.length === 4 && recNew.entries[3].langLabel === '法语' && recNew.entries[0].langLabel === '粤语', '回看缓冲: 新增行后缓存失效 + DB 语言映射增量并入(旧 yue 仍在, 新 fr→法语) 实得 ' + JSON.stringify(recNew.entries.map(function (x) { return x.langLabel; })));
+      const mapInc = ltc4.readLanguageMap(dir6);
+      ok(!!mapInc[stamp4 + '|Bonjour le monde.'] && mapInc[stamp4 + '|Bonjour le monde.'] === 'fr', '语言映射: WAL 追加只增量并入新行(id>lastId), 旧映射保留');
+      // 清空历史(id 无 AUTOINCREMENT, 新行 id 回退到 1) → 必须重载映射, 不能因 id>lastId 查不到而沿用旧语种
+      try {
+        const { DatabaseSync } = require('node:sqlite');
+        const db8 = new DatabaseSync(path.join(dir6, 'transcripts.db'));
+        db8.exec('DELETE FROM entries');
+        db8.prepare('INSERT INTO entries (session,ts,dur,lang,original,translation) VALUES (?,?,?,?,?,?)').run('s', sec4, 1, 'de', 'Guten Morgen.', '早上好。');
+        db8.close();
+      } catch (e) { ok(false, '回看缓冲: 无法模拟清空历史: ' + e.message); }
+      fs.appendFileSync(path.join(dir6, 'livetrans_2026-12-22.txt'), '[' + stamp4 + '] Guten Morgen.\n  -> 早上好。\n\n', 'utf8');
+      const recReset = ltc4.recentTranscriptEntries({ transcriptsDir: dir6 }, 10, 'zh-CN');
+      ok(recReset.entries.length === 5 && recReset.entries[4].langLabel === '德语', '语言映射: 清空历史后 id 回退(max(id)<lastId)仍重载映射, 新行 de→德语 实得 ' + JSON.stringify(recReset.entries[recReset.entries.length - 1] && recReset.entries[recReset.entries.length - 1].langLabel));
       // ---- 快节奏: 5 条突发 → 只发译文, 合成 1 个聊天框(5 行) ----
       const dir7 = path.join(base4, 'data7', 'transcripts'); fs.mkdirSync(dir7, { recursive: true });
       const file7 = path.join(dir7, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file7, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
@@ -740,6 +764,16 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
       ok(nf1 === '[英语] Alpha.\n→ 甲。', '快节奏关闭: 突发 4 条仍按原文+语种逐条发(不合并/不切纯译文) 实得 ' + JSON.stringify(nf1));
       sNoFast.onSent(nf1); const nf2 = sNoFast.getText({});
       ok(nf2 === '[英语] Beta.\n→ 乙。', '快节奏关闭: 第 2 条仍完整格式');
+      // showOriginal 关闭时快节奏只发译文, 未翻译原文不因快节奏突然混进译文批次(与普通模式一致)
+      const dir12 = path.join(base4, 'data12', 'transcripts'); fs.mkdirSync(dir12, { recursive: true });
+      const file12 = path.join(dir12, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file12, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');
+      const sFastNoOrig = mk4(dir12, { showOriginal: false, showLang: false });
+      sFastNoOrig.getText({});
+      fs.appendFileSync(file12, '[' + stamp4 + '] One.\n  -> 一。\n\n[' + stamp4 + '] 没有译文的原文。\n\n[' + stamp4 + '] Two.\n  -> 二。\n\n[' + stamp4 + '] 又一句没译文。\n\n[' + stamp4 + '] Three.\n  -> 三。\n\n', 'utf8');
+      const fo1 = sFastNoOrig.getText({});
+      ok(fo1 === '一。\n二。\n三。', '快节奏: showOriginal 关闭时只发译文, 未翻译原文不混入批次 实得 ' + JSON.stringify(fo1));
+      sFastNoOrig.onSent(fo1);
+      ok(sFastNoOrig.getText({}) === null, '快节奏: 未翻译原文被跳过且队列正常清空');
       // ---- 已展示的完整条进入快节奏时不重复发同句译文(等它停留完, 后续才开始合并) ----
       const dir11 = path.join(base4, 'data11', 'transcripts'); fs.mkdirSync(dir11, { recursive: true });
       const file11 = path.join(dir11, 'livetrans_2026-12-22.txt'); fs.writeFileSync(file11, '--- 2026-12-22 17:00:00 ---\n\n', 'utf8');

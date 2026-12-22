@@ -63,7 +63,7 @@ function createSource(config, logger) {
   }
   function displayOpts() {
     return {
-      showOriginal: s.showOriginal, showLang: s.showLang, uiLang: s.lang, hint: getLangHint(),
+      showOriginal: s.showOriginal, showLang: s.showLang, uiLang: s.lang, hint: s.showLang ? getLangHint() : '',
       maxChars: limits.maxChars, maxLines: limits.maxLines, softChars: limits.softChars,
       minHoldMs: limits.minHoldMs, maxHoldMs: limits.maxHoldMs
     };
@@ -122,7 +122,11 @@ function createSource(config, logger) {
     return lt.chunkChatText(text, d);
   }
   function compactText(raw) {
-    return String(raw.translation || '').trim() || String(raw.original || '').trim();
+    const t = String(raw.translation || '').trim();
+    if (t) return t;
+    // 快节奏只发译文: 只有用户本来就要看原文(showOriginal)时, 才把"无译文的原文"兜底放进批次;
+    // 默认只看译文的用户不应因快节奏突然看到未翻译原文(与普通模式一致, 跳过)。
+    return s.showOriginal ? String(raw.original || '').trim() : '';
   }
   function fastActive(now) {
     if (!s.fastMode) return false;

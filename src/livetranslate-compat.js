@@ -382,43 +382,85 @@ function detectLanguage(text, hint) {
 }
 // 读 LiveTranslate v1.0.2 的 transcripts.db(只读)拿每条原文的识别语种; 比脚本兜底准(如粤语 yue / 日英混说)。
 // 读不到/数据库被锁/旧版无库 -> 返回空表, 调用方退回 detectLanguage。按 DB+WAL 的 mtime/size 缓存。
-let langMapCache = { dir: '', sig: '', map: null };
-function readLanguageMap(dir) {
-  const d = _norm(dir);
-  if (!d) return {};
-  const dbFile = path.join(d, 'transcripts.db');
-  let sig = '';
+let langMapCache = { dir: '', sig: '', lastId: 0, dbSize: 0, map: null };
+let recentCache = new Map(); // key → result(最多 8 个, 供 10/20 条等不同 limit 共用; 文件/DB 变化自动失效)
+function _dbSig(dir) {
+  const dbFile = path.join(dir, 'transcripts.db');
   try {
     const st = fs.statSync(dbFile);
     let walSig = '';
     try { const ws = fs.statSync(dbFile + '-wal'); walSig = ws.mtimeMs + ':' + ws.size; } catch (e) {}
-    sig = st.mtimeMs + ':' + st.size + '|' + walSig;
-  } catch (e) { return {}; }
-  if (langMapCache.dir === d && langMapCache.sig === sig && langMapCache.map) return langMapCache.map;
-  const map = {};
+    return { sig: st.mtimeMs + ':' + st.size + '|' + walSig, dbFile: dbFile, size: st.size };
+  } catch (e) { return null; }
+}
+function _addLangRow(map, r) {
+  const lang = normalizeLang(r.lang);
+  const o = String(r.original || '').trim();
+  const t = String(r.translation || '').trim();
+  if (!lang || (!o && !t)) return;
+  const dd = new Date(Number(r.ts) * 1000);
+  if (!isFinite(dd.getTime())) return;
+  const hh = ('0' + dd.getHours()).slice(-2) + ':' + ('0' + dd.getMinutes()).slice(-2) + ':' + ('0' + dd.getSeconds()).slice(-2);
+  if (o) {
+    map[hh + '|' + o] = lang;
+    map['orig|' + o] = lang;
+  }
+  if (t) map[hh + '|' + t] = lang;
+}
+// 只读 transcripts.db 的每条 lang → 时间/原文/译文 → lang 的索引。
+// 2026-12-22 性能: LiveTranslate add() 只 INSERT 新行(不 UPDATE entries); WAL 每次追加都会变更,
+// 原先每次重查 600 行 + 重建 1200 键(实测冷 5–10ms/次, 新条目每条触发一次)。现在首次/扩容才查 600 行,
+// 之后 WAL 变更只查 id > lastId 的新行增量并入(通常 1 条, <1ms); DB 变小(重建/清空)或出错时回退全量。
+function readLanguageMap(dir) {
+  const d = _norm(dir);
+  if (!d) return {};
+  const info = _dbSig(d);
+  if (!info) return {};
+  const sig = info.sig, dbFile = info.dbFile;
+  const old = langMapCache;
+  if (old.dir === d && old.sig === sig && old.map) return old.map;
   try {
     const { DatabaseSync } = require('node:sqlite');
     const db = new DatabaseSync(dbFile, { readOnly: true });
     try {
-      const rows = db.prepare('SELECT lang, ts, original, translation FROM entries ORDER BY ts DESC LIMIT 600').all();
-      for (const r of rows) {
-        const lang = normalizeLang(r.lang);
-        const o = String(r.original || '').trim();
-        const t = String(r.translation || '').trim();
-        if (!lang || (!o && !t)) continue;
-        const dd = new Date(Number(r.ts) * 1000);
-        if (!isFinite(dd.getTime())) continue;
-        const hh = ('0' + dd.getHours()).slice(-2) + ':' + ('0' + dd.getMinutes()).slice(-2) + ':' + ('0' + dd.getSeconds()).slice(-2);
-        if (o) {
-          map[hh + '|' + o] = lang;
-          if (!map['orig|' + o]) map['orig|' + o] = lang;
-        }
-        if (t && !map[hh + '|' + t]) map[hh + '|' + t] = lang;
+      let reuse = old.dir === d && old.map && old.lastId > 0 && info.size >= old.dbSize;
+      if (reuse) {
+        // entries.id 是 INTEGER PRIMARY KEY(无 AUTOINCREMENT): 用户清空/删除历史后新行 id 可能回退到 ≤ lastId,
+        // 此时增量 id>lastId 会漏新行 → 用 max(id) 检测回退并改走全量。
+        try {
+          const mx = db.prepare('SELECT max(id) AS m FROM entries').get();
+          if (Number((mx && mx.m) || 0) < old.lastId) reuse = false;
+        } catch (e) { reuse = false; }
       }
+      if (reuse) {
+        const map = old.map;
+        let lastId = old.lastId, changed = false;
+        for (let page = 0; page < 8; page++) {
+          const rows = db.prepare('SELECT id, lang, ts, original, translation FROM entries WHERE id > ? ORDER BY id ASC LIMIT 500').all(lastId);
+          if (!rows.length) break;
+          for (const r of rows) { _addLangRow(map, r); if (Number(r.id) > lastId) lastId = Number(r.id); }
+          changed = true;
+          if (rows.length < 500) break;
+        }
+        if (changed) langMapCache = { dir: d, sig: sig, lastId: lastId, dbSize: info.size, map: map };
+        else langMapCache = Object.assign({}, old, { sig: sig, dbSize: info.size });
+        return map;
+      }
+      const map = {};
+      // 按 id 取最近 600 行, 再老→新合并(同键以新行优先); id 同时作为后续增量游标。
+      const rows = db.prepare('SELECT id, lang, ts, original, translation FROM entries ORDER BY id DESC LIMIT 600').all();
+      let lastId = 0;
+      for (let i = rows.length - 1; i >= 0; i--) {
+        _addLangRow(map, rows[i]);
+        if (Number(rows[i].id) > lastId) lastId = Number(rows[i].id);
+      }
+      langMapCache = { dir: d, sig: sig, lastId: lastId, dbSize: info.size, map: map };
+      return map;
     } finally { try { db.close(); } catch (e) {} }
-  } catch (e) {}
-  langMapCache = { dir: d, sig: sig, map: map };
-  return map;
+  } catch (e) {
+    // 锁库/缺表/旧版无 node:sqlite: 先用上一次的映射兜底, 下次调用再试
+    return (old.dir === d && old.map) ? old.map : {};
+  }
 }
 
 // 把一条内容按聊天框上限切成多条(不截断/不丢字):
@@ -525,24 +567,40 @@ function recentTranscriptEntries(opts, limit, uiLang) {
   try { files = listTranscriptFiles(Object.assign({}, o, { kind: 'all', content: content })); } catch (e) { files = []; }
   const f = files[0];
   if (!f) return { file: null, kind: null, entries: [] };
-  let text = '';
-  try { text = readTail(f.file, 262144).text; } catch (e) { return { file: null, kind: null, entries: [] }; }
+  // 回看面板打开时每 5s 拉一次: TXT(大小/mtime)+DB(WAL sig)+条数/界面语言未变 → 直接复用上次结果
+  // (实测未命中 ~5.8ms/次; 未变化命中应 ~<0.5ms, 不重复解析/查库)。文件变了(新字幕)自然失效。
+  let dbSig = '';
+  try { const ds = _dbSig(f.dir); dbSig = ds ? ds.sig : ''; } catch (e) {}
+  const cacheKey = [f.file, f.size, f.mtimeMs, content, n, uiLang || '', dbSig].join('|');
+  if (recentCache.has(cacheKey)) return recentCache.get(cacheKey);
   const block = f.kind === 'legacy_all' || ((f.kind === 'daily' || f.kind === 'session') && content === 'both');
-  if (block) {
-    const re = /\r?\n[ \t]*\r?\n/g;
-    let end = 0, m;
-    while ((m = re.exec(text))) end = m.index + m[0].length;
-    text = end ? text.slice(0, end) : '';
-  } else {
-    const i = text.lastIndexOf('\n');
-    text = i >= 0 ? text.slice(0, i + 1) : '';
+  function parseAt(maxBytes) {
+    let text = '';
+    try { text = readTail(f.file, maxBytes).text; } catch (e) { return null; }
+    if (block) {
+      const re = /\r?\n[ \t]*\r?\n/g;
+      let end = 0, m;
+      while ((m = re.exec(text))) end = m.index + m[0].length;
+      text = end ? text.slice(0, end) : '';
+    } else {
+      const i = text.lastIndexOf('\n');
+      text = i >= 0 ? text.slice(0, i + 1) : '';
+    }
+    try { return parseTranscript(text); } catch (e) { return []; }
   }
-  let entries = [];
-  try { entries = parseTranscript(text); } catch (e) {}
+  // 最近 20 条通常几 KB: 先读尾部 64KB 足够; 若条数不够且文件更大再退回 256KB(长条目/大文件场景不丢)。
+  let entries = parseAt(65536);
+  if (entries === null) return { file: null, kind: null, entries: [] };
+  if (entries.length < n && f.size > 65536) { const more = parseAt(262144); if (more) entries = more; }
   let map = {};
   try { map = readLanguageMap(f.dir) || {}; } catch (e) {}
-  let hint = '';
-  try { const st = loadSettings(o); if (st && st.found && st.settings) hint = st.settings.asr_language || ''; } catch (e) {}
+  let hint = null;
+  function getHint() {
+    if (hint !== null) return hint;
+    hint = '';
+    try { const st = loadSettings(o); if (st && st.found && st.settings) hint = st.settings.asr_language || ''; } catch (e) {}
+    return hint;
+  }
   const out = [];
   for (const e of entries) {
     let orig = String(e.original || '').trim();
@@ -552,11 +610,14 @@ function recentTranscriptEntries(opts, limit, uiLang) {
     }
     if (!orig && !trans) continue;
     let lang = map[(e.time || '') + '|' + orig] || map[(e.time || '') + '|' + trans] || map['orig|' + orig] || '';
-    if (!lang) lang = detectLanguage(orig || trans, hint);
+    if (!lang) lang = detectLanguage(orig || trans, getHint());
     lang = normalizeLang(lang) || 'und';
     out.push({ time: e.time || '', lang: lang, langLabel: languageLabel(lang, uiLang), original: orig, translation: trans });
   }
-  return { file: path.basename(f.file), kind: f.kind, entries: out.slice(-n) };
+  const result = { file: path.basename(f.file), kind: f.kind, entries: out.slice(-n) };
+  if (recentCache.size >= 8) recentCache.delete(recentCache.keys().next().value);
+  recentCache.set(cacheKey, result);
+  return result;
 }
 
 function diagnostics(opts) {
@@ -573,7 +634,7 @@ function diagnostics(opts) {
   return { dirs: dirs, files: files, settings: loadSettings(o) };
 }
 
-function _resetAutoCacheForTest() { autoCache = { at: 0, roots: null }; contentCache = { at: 0, key: '', value: 'both' }; langMapCache = { dir: '', sig: '', map: null }; }
+function _resetAutoCacheForTest() { autoCache = { at: 0, roots: null }; contentCache = { at: 0, key: '', value: 'both' }; langMapCache = { dir: '', sig: '', lastId: 0, dbSize: 0, map: null }; recentCache = new Map(); }
 
 module.exports = {
   releaseVersion, rootCandidates, loadSettings, modelFromSettings,

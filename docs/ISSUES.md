@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-22 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–475）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475。
+> **2026-12-22 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–476）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476。
 
 ## 卡片模板
 
@@ -55,6 +55,16 @@
 - 验证: `plugin-behavior` 158/0（+18）；`backend-flow` 206/0/1（fastMode/历史接口断言）；`smoke` 15/0、`gates` 15/0；真实直播快节奏段 18/18 条全部送达，滞后中位 2s / p90 5s / max 7s（改前 14/22/26）；7 个合并框 2–4 行；`/api/ocrtl-lt?recent=5` 实测可用；详见 DEV-NOTES 475 / LIVETRANSLATE §3.1–3.3。
 - 残余: 快节奏模式会主动隐藏原文（可取消勾选）；极端语速仍可能短暂滞后但不丢条；回看是最近 20 条临时缓冲非永久归档（跨天/清空旧记录不保留）；阈值/合并/冷却为经验值，高级 config 可调；未改版本号。
 - 关联: DEV-NOTES 475 / commit `2ed88b8`；`docs/LIVETRANSLATE.md` §3.1–3.3；`plugins/livetranslate.js` / `src/livetranslate-compat.js` / `src/web/server.js` / `src/web/public/{app.js,index.html,lang.js}`。
+
+### M-20261222-04 【改进/缺陷】474/475 性能复查: 语言映射增量 + 回看缓存 + 快节奏原文兜底一致化
+- 状态: DONE
+- 严重度: S3（小缺陷 + 热路径优化）
+- 来源: 用户 2026-12-22 晚："优化一下改动后的程序性能，检查有无缺陷。"
+- 缺陷: 快节奏 `compactText` 无条件 `translation || original` 兜底 → `showOriginal=false` 时也会把未翻译原文混入纯译文批次，与普通模式不一致。已改为仅 `showOriginal=true` 时兜底；关闭时跳过（测试覆盖 3 译文+2 未翻译 → 只发 3 条译文）。
+- 性能: (1) `readLanguageMap` 从每次 WAL 变化重查 600 行/重建 1200 键(5.7–10ms)改为按 `id > lastId` 增量并入(1.23ms/新行)、同 sig 0.03ms；首载/DB 变小/`max(id)<lastId`(清空历史后 id 回退)才全量，锁库保留上次映射，README 注明依赖上游 entries 只 INSERT。(2) `recentTranscriptEntries` 加最多 8 个 key 的缓存(文件 size/mtime+DB/WAL sig+limit+lang)与 64KB→256KB 尾读回落，未变命中 5.83→0.91ms，HTTP 回看接口热 7–10→3.0–3.6ms；仅在缺映射时读 asr hint。(3) `displayOpts` 只在 showLang 时读 hint；无新增轮询/定时器。
+- 检查: 160 组随机模糊(突发/长文/多行/未翻译/选项组合/不同上限)全部符合预期(1 组全未翻译+关原文→0 输出是正确)；增量映射与全量在真实 DB 1771 键 0 失配；清空历史 id 回退重载测试通过；`plugin-behavior` 164/0；gates/smoke 见收尾。
+- 残余: 增量映射保留旧键(覆盖更广；若未来上游原地 UPDATE 需重审)；极同毫秒同尺寸改写缓存不命中概率极低；直播中回看仍随新内容重算 ~5–8ms/5s。
+- 关联: DEV-NOTES 476；`src/livetranslate-compat.js`、`plugins/livetranslate.js`、`scripts/checks/plugin-behavior.js`。
 
 ---
 
