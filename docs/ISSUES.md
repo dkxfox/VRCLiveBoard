@@ -54,7 +54,7 @@
 - 改动: ① 自适应快节奏 `fastMode`(默认开; 可关): 队列≥3 或 6s 内≥4 条新到 → 暂时只发译文、连续多条(≤5)合并进一个 ≤144 字/9 行聊天框（超长仍分条、无译文原文兜底不丢），慢下来/6s 冷却后恢复原文+语种；已展示完整条不补发纯译文副本；`/api/sources|config` 保存回读。② 最近字幕回看缓冲: `recentTranscriptEntries`+`/api/ocrtl-lt?recent=20` 只读 TXT 尾部+DB 语种；翻译系统内可展开面板显示时间/语种/译文/原文，打开时随 5s 轮询刷新，不抓窗口、不新增路由。
 - 验证: `plugin-behavior` 158/0（+18）；`backend-flow` 206/0/1（fastMode/历史接口断言）；`smoke` 15/0、`gates` 15/0；真实直播快节奏段 18/18 条全部送达，滞后中位 2s / p90 5s / max 7s（改前 14/22/26）；7 个合并框 2–4 行；`/api/ocrtl-lt?recent=5` 实测可用；详见 DEV-NOTES 475 / LIVETRANSLATE §3.1–3.3。
 - 残余: 快节奏模式会主动隐藏原文（可取消勾选）；极端语速仍可能短暂滞后但不丢条；回看是最近 20 条临时缓冲非永久归档（跨天/清空旧记录不保留）；阈值/合并/冷却为经验值，高级 config 可调；未改版本号。
-- 关联: DEV-NOTES 475；`docs/LIVETRANSLATE.md` §3.1–3.3；`plugins/livetranslate.js` / `src/livetranslate-compat.js` / `src/web/server.js` / `src/web/public/{app.js,index.html,lang.js}`。
+- 关联: DEV-NOTES 475 / commit `2ed88b8`；`docs/LIVETRANSLATE.md` §3.1–3.3；`plugins/livetranslate.js` / `src/livetranslate-compat.js` / `src/web/server.js` / `src/web/public/{app.js,index.html,lang.js}`。
 
 ---
 
