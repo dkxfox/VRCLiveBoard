@@ -1,7 +1,8 @@
 # LiveTranslate 接入（v1.0.2 适配，2026-12-22）
 
 > 状态：已下载并核对 LiveTranslate **v1.0.2**（2026-12-14 发布），完成新旧版本兼容适配与回归测试；并完成语音字幕显示增强（可选原文、开头原文语种、排队/分条节奏，见 §3）。
-> 本地下载：`C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable\`（解压后，release-id = `1.0.2`）与 `LiveTranslate-1.0.2-portable.zip`（101.41 MB）。
+> **本机安装（2026-12-25）**：官方 `LiveTranslate-stable-Setup.exe` 已安装到 `%LocalAppData%\LiveTranslate`（release-id `1.0.2`，桌面与开始菜单快捷方式已创建）。旧版 `LiveTranslate-portable-v2026.06.06` 与原设置/字幕历史已保留，设置和旧字幕已迁移到新 `data`；服务端首启自动迁移为 `sherpa / sensevoice-int8`（CPU）、DeepSeek `deepseek-flash`，并已下载校验 SenseVoice int8 / Silero VAD 模型。VRCLiveBoard 的 `ocrtl.liveTranslateDir` 与 `sources.livetranslate.transcriptsDir` 已指向新安装；验证见 DEV-NOTES 478。
+> 上一台设备下载记录：`C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable\`（解压后，release-id = `1.0.2`）与 `LiveTranslate-1.0.2-portable.zip`（101.41 MB）。
 > 校验：Portable.zip SHA-256 `d64b99e1bb055b5d282abdd1ba6112d9428526933b85f743e2e55cd6a11bb348`，与 GitHub Release API 的 asset digest 完全一致。
 > 上游：<https://github.com/TheDeathDragon/LiveTranslate/releases/tag/v1.0.2> · 本文涉及的格式/路径均对照上游 tag `v1.0.2` 源码（`paths.py`、`transcript_writer.py`、`main.py`）与用其 `TranscriptWriter` 实际生成的样例。
 

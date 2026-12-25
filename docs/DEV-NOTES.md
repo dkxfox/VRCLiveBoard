@@ -1489,6 +1489,17 @@
 - 残余/教训: ① 代号「同频」与发布日期由本轮拟定，用户随后说“准备发布吧”未反对，已用于公开发布；② 市场包是发给用户的 zip，必须和程序包一样过 `pack-audit --plugin-pack`，只验 hash/size 不够；③ 安全基线不会自动跟着新功能走，新依赖/新攻击面必须在发布轮重刷；④ VRChat 内端到端 <100ms 与用户听感仍不能用 core smoke 代替；⑤ **发布授权门禁(用户 2026-12-25 明确要求，已入 PROCESS-03 §2): 以后只有用户明确说要上传/发布到 GitHub 才允许创建 Release 或上传资产；“准备发布”“审计通过”不是上传授权。** 本轮 GCM 凭据方式属已报告的流程偏差，用户接受 v1.4.9 不撤回并关闭；⑥ 回归测试别依赖“本机没有安装过其它数据”——LiveTranslate 自动发现很容易让显式目录测试被真实数据污染，测试夹具必须把自动发现路径也控制住，同时生产代码要守住显式目录边界(本轮 M-20261225-02)。
 - 关联: docs/SESSION-2026-11-23-SUMMARY.md；ISSUES M-20261225-01 / M-20261225-02；F-20261123-01 虚拟混音台；docs/RELEASE-ASSETS.json；审计报告-AUDIT-20261225-151534.txt。
 
+## 478. 本机 LiveTranslate 升级安装到 v1.0.2: Setup 安装 + 旧设置/字幕迁移 + 新 ASR 模型下载校验(2026-12-25)
+- 用户: "对了，这台电脑的LiveTranslate还是旧版本，帮我下载下来新版本装上"。
+- 现状核对: 这台主力机只有 `C:\Users\10166\Downloads\LiveTranslate-portable-v2026.06.06\LiveTranslate` 旧便携版(2026.06.06，Python/FunASR SenseVoice + `.venv` 约5GB，无卸载登记/快捷方式)；VRCLiveBoard 的 `config.json` 仍指向上台机器的 `C:\Users\董可昕\Downloads\LiveTranslate-stable-Portable`（本机不存在）。
+- 官方下载: GitHub Release `v1.0.2`(2026-12-14 非预发布) asset `LiveTranslate-stable-Setup.exe` 113,872,168 bytes；下载到 `C:\Users\10166\Downloads\LiveTranslate-stable-Setup.exe`，实测 SHA-256 `17a43d90228af39f492b69c8e0bd05b46bbf0c92c90b50129b78e3bf596d05df` 与 Release API digest 一致。官方 README 写明 Setup 无需 Python/管理员权限、装到 `%LocalAppData%\LiveTranslate`。
+- 安装: 运行 Setup `--silent`，成功装到 `C:\Users\10166\AppData\Local\LiveTranslate`；`current\release-id.txt=1.0.2`；桌面与开始菜单 `LiveTranslate.lnk` 已创建并指向 `current\LiveTranslate.exe`；卸载登记 DisplayName=LiveTranslate/DisplayVersion=1.0.2。
+- 数据迁移: 新安装无 `data`。把旧 `user_settings.json` 复制到 `data\user_settings.json`(保留原有两个翻译模型与 API key、目标语言、界面/字幕样式；机器私有配置未写入仓库或日志)；旧 `transcripts` 90 个文件复制到 `data\transcripts`。旧便携目录保持原样可回退。
+- 新模型(上游 v1.0.2 源码核对后预置到 data\models): SenseVoice int8 `sherpa\sensevoice-int8\model.int8.onnx` 239,233,841 bytes SHA-256 `c71f0ce0…51a2cd51`、`tokens.txt` 315,894 bytes `f449eb28…4d29a1dc`(ModelScope 官方仓库)，Silero VAD `vad\silero_vad.onnx` 2,327,524 bytes `1a153a22…8788e3`(snakers4/silero-vad v6.2.1)，三项均下载时实际计算 SHA-256 并与上游源码常量核对一致。
+- 验证(E1，离屏启动 `current\LiveTranslate.exe` 约40s后关闭，未走可见UI；Cua 的 app 访问授权超时，改用无窗口验证): 新 `data\logs\livetrans_20261225_155533.log` 记录 `Loaded saved settings from ...data\user_settings.json`、`DeepSeek models moved from retired deepseek-chat/-reasoner to deepseek-flash`、`ASR engine migrated: FunASR SenseVoice -> sherpa-onnx SenseVoice int8`、`ASR worker ready: sherpa on cpu`、`Silero VAD backend: onnx (...data\models\vad\silero_vad.onnx)`、`Translator: deepseek API (deepseek-flash)`；`asr_worker.log` 记录 `Sherpa loaded: sensevoice-int8 on cpu`；两日志无 ERROR/WARNING。设置回读 `asr_engine=sherpa, asr_device=cpu, sherpa_model=sensevoice-int8, transcript_content=both, last_version=1.0.2`，models[1] 已是 deepseek-flash。
+- 接入修复: 把 `config.json` 的 `ocrtl.liveTranslateDir`、`sources.livetranslate.transcriptsDir` 从旧设备路径改成 `%LocalAppData%\LiveTranslate` 与 `...\data\transcripts`(保留 showOriginal/showLang/fastMode)；`ocrtranslate.getLtStatus({liveTranslateDir})` 返回 `{found:true, model:'deepseek-flash', apiBaseHost:'api.deepseek.com', targetLang:'zh', layout:'v1', version:'1.0.2'}`；`livetranslate-compat.newestTranscript` 也能读到已迁移的旧字幕。
+- 收尾: 验证完成后结束自己启动的 LiveTranslate 进程，删除因强制结束残留的 `data\.instance.lock`；无 LiveTranslate 进程残留。旧便携版与安装包保留在 Downloads。未修改仓库产品代码，未写入任何凭据；仅更新 `docs/LIVETRANSLATE.md` 本机状态与本条记录。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1629,5 +1640,6 @@
 | 475 | 2026-12-22 | 快节奏对话丢上下文: 诊断(不是丢条而是吞吐/延迟) + 自适应"只译文合并多条" + 最近字幕回看缓冲 |
 | 476 | 2026-12-22 | 474/475 改动后的性能审查与缺陷检查: 语言映射增量 / 回看缓存 / 快节奏原文兜底修正 |
 | 477 | 2026-12-25 | v1.4.9「同频」发布准备: VB-CABLE 完整回归、依赖/市场包修复与安全基线重刷 |
+| 478 | 2026-12-25 | 本机 LiveTranslate 升级安装到 v1.0.2: Setup 安装 + 旧设置/字幕迁移 + 新 ASR 模型下载校验 |
 
 <!-- DEV-NOTES-INDEX:END -->
