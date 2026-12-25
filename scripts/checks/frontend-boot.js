@@ -49,6 +49,7 @@ function el(tag) {
     getContext() { return { canvas: e, globalAlpha: 1, globalCompositeOperation: '', fillStyle: '', strokeStyle: '', lineWidth: 1, shadowBlur: 0, shadowColor: '', filter: '',
       clearRect() {}, fillRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, arc() {}, ellipse() {},
       save() {}, restore() {}, translate() {}, scale() {}, rotate() {}, setTransform() {}, drawImage() {},
+      fillText() {}, measureText(s) { return { width: String(s).length * 6 }; },
       createLinearGradient() { return { addColorStop() {} }; }, createRadialGradient() { return { addColorStop() {} }; },
       getImageData() { return { data: [] }; }, putImageData() {} }; },
     getBoundingClientRect() { return { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }; }
@@ -97,6 +98,7 @@ function makeSandbox() {
     URLSearchParams, Blob: function () {}, FileReader: function () {}, XMLHttpRequest: function () {},
     URL: { createObjectURL: () => '', revokeObjectURL() {} },
     matchMedia: () => ({ matches: false, addEventListener() {}, addListener() {} }),
+    getComputedStyle: () => ({ getPropertyValue: () => '' }),
     // 打桩数据必须像真的: 初始化里的渲染函数大多在 await 之后才跑, 数据太薄就永远跑不到渲染路径
     // (2026-09-11 教训: 数据源表体为空这类回归, 桩件返回 {} 时完全测不出来)
     fetch: async (u) => {
@@ -626,6 +628,24 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     if (rApp.indexOf("fetch('/api/diag/perf',{method:'POST'") < 0) problems.push('特殊视频开始前没有按需 arm 性能取证');
     if (rMix.indexOf('meterLists()') < 0 || rMix.indexOf('state.running?50:1000') < 0) problems.push('混音台 meter 轮询/元素缓存优化丢失');
     if (rSplashTest.indexOf('var iv=0;var t=setTimeout') < 0) problems.push('startup-test 预览 iframe 的 interval 仍可能泄漏');
+    const rAgc = fs.readFileSync(path.join(PUB, 'agc-bg-data.js'), 'utf8');
+    const agcWin = {}; vm.runInNewContext(rAgc, { window: agcWin });
+    const agcBg = agcWin.__VRCB_AGC_BG;
+    const agcFrags = (agcBg && agcBg.streams || []).reduce((a, s) => a.concat(s.fragments || []), []);
+    if (!agcBg || agcBg.streams.length !== 2 || !agcBg.streams.some((s) => s.source === 'Luminary099') || !agcBg.streams.some((s) => s.source === 'Comanche055') || agcFrags.length < 12) problems.push('AGC 背景数据缺少 Luminary099/Comanche055 的真实源码摘录');
+    if (rAgc.indexOf('BURN, BABY, BURN') < 0 || rAgc.indexOf('FLAGORGY') < 0) problems.push('AGC 背景数据缺少标志性运行源码(MASTER IGNITION / P63)');
+    if (agcBg && agcBg.streams) {
+      for (const st of agcBg.streams) for (const fr of (st.fragments || [])) {
+        try {
+          const srcLines = fs.readFileSync(path.join(ROOT, 'docs', 'AGC-APOLLO-11', st.source, fr.file), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+          const want = srcLines.slice(fr.from - 1, fr.to).map((x) => x.replace(/\t/g, '    ').replace(/\s+$/, ''));
+          if (JSON.stringify(want) !== JSON.stringify(fr.lines)) problems.push('AGC 背景摘录与归档原文不一致: ' + st.source + '/' + fr.file + ':' + fr.from + '-' + fr.to);
+        } catch (e) { problems.push('AGC 背景无法读取归档原文: ' + st.source + '/' + fr.file + ' (' + e.message + ')'); break; }
+      }
+    }
+    if (rIdx.indexOf('<script src="/agc-bg-data.js"></script><script src="/fx.js"></script>') < 0) problems.push('index.html 未在 fx.js 前加载 agc-bg-data.js');
+    if (rFx.indexOf('window.__VRCB_AGC_BG') < 0 || rFx.indexOf('fillText(') < 0 || rFx.indexOf('boostUntil?60:240') < 0) problems.push('fx.js 未使用 AGC 数据绘制或缺少 4fps/15fps 节流');
+    if (rFx.indexOf('prefers-reduced-motion') < 0 || rFx.indexOf('document.hidden') < 0) problems.push('AGC 背景缺少 reduced-motion / 隐藏页暂停');
   } catch (e) { problems.push('性能回归约束断言异常: ' + e.message); }
 
   // LiveTranslate v1.0.2 适配约束(2026-12-22): 新数据目录/按天 TXT/状态读取必须走统一兼容层, 下载按钮指向 GitHub Releases.

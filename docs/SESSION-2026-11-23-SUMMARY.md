@@ -1,7 +1,7 @@
 # SESSION 进度总结（最后更新 2026-12-25；文件名沿用 2026-11-23）
 
 > 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–477** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
-> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计**；之后提交以 `git log` / `git status` 为准）。
+> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计；478 LiveTranslate 本机升级安装；479 1.5 AGC 登月源码背景**；之后提交以 `git log` / `git status` 为准）。
 > **v1.4.9「同频」已发布（2026-12-25 15:42 +08，GitHub Release id `497069739`，latest/非预发布）**：三个资产的 GitHub digest 与本地一致，发布地址 https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.9 ；混音台与 11-23 起的开发内容进入正式发行包；本地产物位于 `dist\公开版\`，校验值追记在 `docs/RELEASE-ASSETS.json`。1.5.0「月光」仍是后续 PLANNED 主题卡。
 > 本机（2026-12-25 主力机 ROG_STRIX）：系统 Node v24.19.0 + npm 11.17.0 可用；VB-CABLE 已安装，`mixer-core-smoke` 26 PASS / 0 FAIL。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 
@@ -23,6 +23,7 @@
 - 快节奏对话上下文丢失修复（2026-12-22 晚，DEV-NOTES 475 / ISSUES M-20261222-03 / `docs/LIVETRANSLATE.md` §3.1–3.3）：诊断出 TXT/DB 条数一致、队列最终全发，非丢条而是开原文+语种时吞吐不够（改前快段滞后中位 14s/p90 22s/max 26s）。新增「快节奏自动切译文」(`fastMode` 默认开)：队列≥3 或 6s 内≥4 条新到 → 暂时只发译文、连续多条(≤5)合并进一个 ≤144 字/9 行聊天框、长条仍分条、无译文原文兜底、已展示完整条不补发副本，慢下来约 6s 后恢复原文+语种；新增「最近字幕回看（缓冲）」面板 + `/api/ocrtl-lt?recent=20`（只读 TXT 尾部+DB 语种，显示最近 20 条时间/语种/译文/原文，不抓 LT 窗口、未加路由）。
 - 474/475 性能与缺陷复查（2026-12-22 晚，DEV-NOTES 476 / ISSUES M-20261222-04）：修快节奏在 `showOriginal=false` 时误把未翻译原文兜底进译文批次（现在仅开启原文时兜底）；`readLanguageMap` 由每次 WAL 变化重查 600 行/重建 1200 键(5.7–10ms)改为按 `id>lastId` 增量并入(1.23ms/新行)，首载/DB 变小/`max(id)<lastId`(清空历史 id 回退)才全量、锁库保留旧映射；`recentTranscriptEntries` 加 8-key 缓存(文件 size/mtime+DB/WAL sig+limit+lang)+64KB→256KB 尾读回落→未变化命中 5.83→0.91ms、回看接口热 7–10→3.0–3.6ms；`displayOpts` 仅 showLang 时读 asr hint；无新增轮询。160 组随机模糊+增量/全量映射对比(1771 键 0 失配)通过。
 - v1.4.9「同频」封版（2026-12-25，DEV-NOTES 477 / ISSUES M-20261225-01、02）：当前主力机 VB-CABLE 完整 core smoke **26 PASS / 0 FAIL**；`ws` overrides 8.23.4 / `semver` 7.8.6，npm audit 0 漏洞；修复 `make-market.js` 用 tar 写中文文件名丢 UTF-8 标志、`make-dist` 插件备份未排 camera-path/文档白名单写死、`listTranscriptFiles` 显式目录为空回落自动发现污染听写；重建官方市场 5 包（含 friend-welcome 1.4.0）与插件更新包；刷新安全基线；版本号/说明/历史/README/使用说明同步。**release-audit 最终 AUDIT PASS**（`审计报告-AUDIT-20261225-152304.txt`）：自测 12/12、常规门禁 15/0、隔离冒烟 12/0、Lite/Desktop 解包验收各 15/0（backend 208/0 与 206/0/2；plugin-behavior 165/0；capture-host 26/0/1）、市场 5 包与插件 3 包审计 PASS。产物 Desktop 225.44MB / Lite 9.13MB，SHA256 已在 `docs/RELEASE-ASSETS.json` 与 `dist\公开版\SHA256SUMS-v1.4.9.txt` 追记。
+- **1.5 背景动效（2026-12-25 晚，main 未发布，DEV-NOTES 479 / `F-20261225-01-AGC源码背景.md`）**：按用户“把登月计算机程序下载下来，1.5 动效就用这个做背景”，原样归档 Apollo 11 的 `Luminary099`/`Comanche055`（Virtual AGC + MIT Museum 转写；commit `d2474c7`；Public Domain Mark 1.0；`docs/AGC-APOLLO-11/`，175 .agc 不随包）；生成 17 段/302 行真实源码到 21.5KB 的 `agc-bg-data.js`；`fx.js` 从星空改为两舱源码缓慢上行数据带（主题色、扫描带、鼠标阅读灯、4fps/15fps、失焦停表、no-anim/reduced-motion 清屏）；`index.html` 先载数据、`theme.js` 换主题重读色。Edge CDP 实测 1440/1920 截图、动效开关/失焦/减动效行为全过；1440 软件渲染 20s：开3.31% vs 关0.85%单核(Edge 进程组)。**待用户视觉确认；未改 1.4.9 release/未上传。**
 
 ## 1. 已完成功能
 
@@ -98,6 +99,7 @@
 2. 在 VRChat 内做混音台端到端 <100ms 验收与人工听感验收：预设增益/duck、Cue 麦克风回避；确认无误再把功能卡从 BUILD 收口。
 3. 1.5.0「月光」按主题卡继续规划/开发（本版是 1.4.x 功能版，未占用 1.5.0）。
 4. **上传授权门禁（用户 2026-12-25 明确要求）**：以后只有用户明确说要上传/发布到 GitHub 才可创建 Release 或上传资产；“准备发布”“审计通过”不是授权。用户已确认 v1.4.9 不撤回；详见 PROCESS-03 §2 与 DEV-NOTES 477 第 9 条。
+5. **1.5 背景动效已落 main（未发布）**：请用户看 AGC 源码背景实机或截图效果并确认；之后再决定是否继续改启动动画/其它 1.5 动效，并按 1.5 版本收口流程走。
 
 ## 5. 关键入口
 

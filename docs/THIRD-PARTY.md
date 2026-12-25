@@ -49,7 +49,8 @@ Lite 包不带 electron(需系统 Node 22+), 其余依赖由 npm 按需安装, �
 | 素材 | 状态 | 说明 |
 | --- | --- | --- |
 | `assets/videos/*.mp4`(当前 `fes-0615.mp4`, 7.5MB) | **已登记为 `local-only`: 仅本机测试用, 永不随包**(2026-09-27 用户说明: 该视频用于测试彩蛋功能是否完好) | 启动彩蛋视频, **只进自包含包**(Lite 排除); `events.json` 不入库, 打包时注入。**登记处: `docs/ASSET-PROVENANCE.json`** —— 只有 `source/license/confirmedBy` 三项填齐**且 `distribution` 不是 `local-only`** 的素材才随包; 否则 `make-dist` 会把它从包里移除、并在日志里点名(连指向它的彩蛋事件也一并跳过注入)。要改成随包必须**显式**把 `distribution` 写成 `package` 并补齐许可与确认人。发布前请确认素材来源 / 可分发性, 或换成自制素材 |
-| 图标 / 主题 / 星空背景 / 彩蛋代码 | 本项目自制 | — |
+| 图标 / 主题 / 彩蛋代码 | 本项目自制 | — |
+| 1.5 背景动效：Apollo 11 AGC 源码摘录（Luminary099 / Comanche055） | Public Domain Mark 1.0；`docs/AGC-APOLLO-11/LICENSE.md` | Virtual AGC / MIT Museum 整理的 Apollo 11 制导计算机转写；仓库 `chrislgarry/Apollo-11` commit `d2474c7`；17 段/302 行原样摘录进 `src/web/public/agc-bg-data.js`（仅 tab→4 空格），完整原始转写与取样清单见 `docs/AGC-APOLLO-11/PROVENANCE.md`；不执行 AGC 代码。 |
 
 ## 5. 规则(新增第三方组件时照做)
 

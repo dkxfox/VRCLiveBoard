@@ -7,12 +7,12 @@
 
 > **保留策略(2026-11-23 生效)**: 主文件只保留**最近两个发布版本**的开发记录; 更早的编号条目移入 `docs/DEV-NOTES-ARCHIVE.md`(**只归档不删除**)。当前窗口起点 = 条目 **349**(1.4.7 开发周期); 每个版本收口时更新起点, 归档用 `node scripts/checks/dev-notes-archive.js --before <编号> --write`。
 
-## 1. 项目现状(2026-12-25; v1.4.9「同频」已封版并完成本地打包)
+## 1. 项目现状(2026-12-25; v1.4.9「同频」已发布；main 含未发布 1.5 背景动效)
 
 - 最新版本: **v1.4.9「同频」功能版**(2026-12-25 封版；本地产物与 release-audit 见 477)；上一公开版 **v1.4.8「补漏」EA**(2026-10-30，发布点 `04755fd`)。
-- 当前开发窗口: 条目 **349–477**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
-- 发布状态: **GitHub Release v1.4.9 已发布**(2026-12-25 15:42 +08，Release id `497069739`，非预发布/已设为 latest；tag 指向 `1fe4168`)。当前待办: VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
+- 当前开发窗口: 条目 **349–479**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477；1.5 AGC 源码背景见 479**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
+- 发布状态: **GitHub Release v1.4.9 已发布**(2026-12-25 15:42 +08，Release id `497069739`，非预发布/已设为 latest；tag 指向 `1fe4168`)。**1.5 的 AGC 登月源码背景动效已在 main 落地、未发布**(`docs/FEATURES/F-20261225-01-AGC源码背景.md`；待用户视觉确认)。当前待办: VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收；1.5 背景视觉确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机(2026-12-25 主力机 ROG_STRIX): 系统 Node v24.19.0 / npm 11.17.0 可用; VB-CABLE 已安装, core smoke 26/0。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
 - 项目: VRCLiveBoard —— VRChat OSC 工具, 把电脑状态/正在播放的媒体/公告板/翻译字幕显示到玩家头顶聊天框; 另有 VR 覆盖层键盘、相机运镜等开发工具/插件。
@@ -1500,6 +1500,18 @@
 - 接入修复: 把 `config.json` 的 `ocrtl.liveTranslateDir`、`sources.livetranslate.transcriptsDir` 从旧设备路径改成 `%LocalAppData%\LiveTranslate` 与 `...\data\transcripts`(保留 showOriginal/showLang/fastMode)；`ocrtranslate.getLtStatus({liveTranslateDir})` 返回 `{found:true, model:'deepseek-flash', apiBaseHost:'api.deepseek.com', targetLang:'zh', layout:'v1', version:'1.0.2'}`；`livetranslate-compat.newestTranscript` 也能读到已迁移的旧字幕。
 - 收尾: 验证完成后结束自己启动的 LiveTranslate 进程，删除因强制结束残留的 `data\.instance.lock`；无 LiveTranslate 进程残留。旧便携版与安装包保留在 Downloads。未修改仓库产品代码，未写入任何凭据；仅更新 `docs/LIVETRANSLATE.md` 本机状态与本条记录。
 
+## 479. 1.5 背景动效改版: Apollo 11 AGC 登月源码作为「月光」背景(2026-12-25)
+- 用户: "NASA不是把阿波罗计划的源代码开源了吗，你去把登月计算机的程序下载下来，1.5的动效要改一下。就用这个做背景。"
+- 解读与边界: 用户要的是把真实阿波罗登月计算机源码做成 1.5 控制台背景动效；不执行/模拟 AGC，不新增加配置/API/依赖，不改聊天框输出，不触碰已发布 v1.4.9 的 tag/Release/包。此项属 1.5「月光」开发，main 上先落、待用户视觉确认；未发布。
+- 资料真实性: 上游为 `chrislgarry/Apollo-11`（Virtual AGC + MIT Museum 原始打印件转写），抓取 commit `d2474c779319edc653d745d397222b99431ca57f`；其 README 与 LICENSE.md 声明 Public Domain Mark 1.0。原样归档 `Luminary099`(90 .agc+README，登月舱 Luminary 1A) 与 `Comanche055`(85 .agc+README，指令舱 Colossus 2A) 到 `docs/AGC-APOLLO-11/`，含 LICENSE/UPSTREAM-COMMIT/PROVENANCE；175 个 .agc 按路径排序再聚合的 SHA-256=`8cd6eab9…0acca3bf02a`。原始资料只作归档，不随包（docs 白名单）。
+- 运行时数据: 新增 `scripts/dev/build-agc-bg.js`（scripts/dev 不随包），从真实 .agc 取 17 个连续片段/302 行（LM 10 段、CM 7 段，覆盖 BURN BABY BURN MASTER IGNITION、P63 THE LUNAR LANDING/FLAGORGY、LUNAR LANDING FLIGHT SEQUENCE、EXECUTIVE、INTERPRETER、PINBALL/DSKY、THROTTLE、S-BAND、SELF-CHECK、CM REENTRY/ENTRY LEXICON/P61/AUTO MANEUVERS），只把 tab 展开为 4 空格，保留源文件+起止行；生成 `src/web/public/agc-bg-data.js` 约 21.5KB，设置 `window.__VRCB_AGC_BG`。
+- 动效设计(替换旧星空): `fx.js` 用 2D canvas 画两张轮回的 AGC 源码带，按视口 62% 位图/1~4 列（1440 宽 3 列，1920 宽 4 列）从下向上缓慢滚动（约 4~7 画布 px/s，随列变化）；模块标题用主题 accent，源码行按 code/comment 分墨阶，主题色从 CSS `--text/--mono/--muted/--accent` 读取（换主题 `theme.js` 调 `__fxRestart` 重读）；一条柔和扫描带自上而下周期性提亮经过的行，鼠标周围为「阅读灯」提高邻近列部分行亮度（1.5s 后回落）；右上淡月光晕；底部小字 `APOLLO 11 / AGC SOURCE / LUMINARY 099 + COMANCHE 055`。全程只画视口内文字，无网络。
+- 性能与生命周期: 不用 rAF，`setTimeout(tick)` 闲置 240ms（约 4fps）/鼠标 1.5s 内 60ms（约 15fps）；失焦停表保留末帧、focus 重启；`document.hidden`/`.no-anim`/`prefers-reduced-motion` 清屏；resize 重排但不重建定时器；数据/canvas 缺失直接 return 不抛错。GBOOT 的 canvas 桩新增 `fillText`/`measureText`/`getComputedStyle`，并加断言：数据含两舱源码 ≥12 段与标志性文本、每段逐行与归档原文一致、index 在 fx.js 前加载 agc-bg-data.js、fx.js 仍有 4fps/15fps 节流与 hidden/reduced-motion 暂停。
+- 文档: 新功能卡 `docs/FEATURES/F-20261225-01-AGC源码背景.md`（D0 七问/契约/切片/验收）；`docs/THIRD-PARTY.md` 登记 Public Domain Mark 1.0 与来源；`docs/AGC-APOLLO-11/PROVENANCE.md` 记来源/文件数/聚合哈希/取样清单。
+- 验证(E1，隔离 `smoke.ps1 -Port 19281 -KeepTemp` + Edge 159 CDP，非用户实例；截图存 `docs/FEATURES/assets/agc-bg-{blue,amber}-1920.png`): 1440×900/1920×1080 实页截图非透明像素约 33.9万/56.4万，hash 连续采样变化；动效总开关 off → body.no-anim 且画布 alpha=0（650ms 后仍0），再 on → 重画并继续变化；模拟 window blur 后两次 hash 完全相同，focus 后继续变化；CDP prefers-reduced-motion=reduce → 清屏，恢复 + restart → 重画；`theme=amber` 的对比度主题色截图也正常。1440×900 headless Edge --disable-gpu 20s CPU: 动效开 3.31% 单核 / no-anim 0.85% / 净增约 2.46% 单核（仅浏览器进程组，非 Electron 全量，1.5 发布前仍需真机全量复测）。临时验证环境与脚本在 TEMP，未改用户实例。
+- 未完成 / 风险: ① 用户尚未看实机/截图确认视觉审美（“就用这个做背景”已按要求做，但 1.5 整体主题仍待用户拍板）；② 性能数据是 headless Edge，非完整 Electron 真机；1.5 发布前需在目标机再测；③ 目前只改背景 `fx.js`，不改启动动画/彩蛋；若 1.5 要把其改得更“登月”，另立切片；④ 1.4.9 的发布包不含此变更（不重打/不重传）。
+- 关联: `src/web/public/fx.js` / `agc-bg-data.js` / `theme.js` / `index.html`、`scripts/dev/build-agc-bg.js`、`scripts/checks/frontend-boot.js`、`docs/FEATURES/F-20261225-01-AGC源码背景.md`、`docs/AGC-APOLLO-11/PROVENANCE.md`、`docs/THIRD-PARTY.md`。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1641,5 +1653,6 @@
 | 476 | 2026-12-22 | 474/475 改动后的性能审查与缺陷检查: 语言映射增量 / 回看缓存 / 快节奏原文兜底修正 |
 | 477 | 2026-12-25 | v1.4.9「同频」发布准备: VB-CABLE 完整回归、依赖/市场包修复与安全基线重刷 |
 | 478 | 2026-12-25 | 本机 LiveTranslate 升级安装到 v1.0.2: Setup 安装 + 旧设置/字幕迁移 + 新 ASR 模型下载校验 |
+| 479 | 2026-12-25 | 1.5 背景动效改版: Apollo 11 AGC 登月源码作为「月光」背景 |
 
 <!-- DEV-NOTES-INDEX:END -->
