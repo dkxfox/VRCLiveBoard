@@ -7,14 +7,13 @@
 
 > **保留策略(2026-11-23 生效)**: 主文件只保留**最近两个发布版本**的开发记录; 更早的编号条目移入 `docs/DEV-NOTES-ARCHIVE.md`(**只归档不删除**)。当前窗口起点 = 条目 **349**(1.4.7 开发周期); 每个版本收口时更新起点, 归档用 `node scripts/checks/dev-notes-archive.js --before <编号> --write`。
 
-## 1. 项目现状(2026-12-18; 源码含未发布混音台, 最新公开仍是 v1.4.8)
+## 1. 项目现状(2026-12-25; v1.4.9「同频」已封版并完成本地打包)
 
-- 最新发布: **v1.4.8「补漏」EA**(prerelease, 2026-10-30) —— 修复 1.4.7 从网络共享目录启动崩溃; 包含好友欢迎导入/快照修复、AI 结构安全、依赖漏洞修复与九键 0 回归。发布页: https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.8
-- 正式稳定版: **v1.4.6「磨刀」**。v1.4.7 已标记为不推荐(网络盘启动缺陷)。
-- 当前开发窗口: 条目 **349–476**(1.4.7 / 1.4.8 周期 + 2026-11-23 起的未发布混音台); 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `f2a70c6` 起(混音台收口见 464; 桌面版启动修复见 465; 卡顿修复见 466; **本地 OCR 退役见 467**; **本地视觉模型 LM Studio 指引见 468**; **OSC 检测/好友欢迎日志级别修复见 469**; **好友欢迎 1.4.0 多人连进见 470**; **混音台/公告板界面优化见 471**; **全量性能体检见 472**; **LiveTranslate v1.0.2 适配见 473**; **语音字幕原文/语种与节奏优化见 474**; **快节奏自适应纯译文/合并 + 最近字幕回看见 475**; **474/475 性能与缺陷复查见 476**); 混音台于 11-28 迁入主程序、12-01 完成功能收尾, **尚未打包/发布**。公开 Release 最新仍是 2026-10-30 的 v1.4.8 EA, 包内不含混音台; `package.json`/`version.json`/README 仍为 1.4.8; 1.5.0「月光」仅 PLANNED。
-- 当前待办: 到带 VB-CABLE 的主机复跑设备相关 core 用例并做 VRChat 端到端 <100ms 验收; 正式打包/市场包/安全审计; 用户听感确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
-- 本机变更(2026-12-17): 当前在笔记本接续——系统 PATH 无 Node/npm(用 DSH 自带 Node v24.22.3 直接跑脚本)、无 VB-CABLE; 内置 csc.exe 可重编引擎; Git 对 NAS 路径需 safe.directory。
+- 最新版本: **v1.4.9「同频」功能版**(2026-12-25 封版；本地产物与 release-audit 见 477)；上一公开版 **v1.4.8「补漏」EA**(2026-10-30，发布点 `04755fd`)。
+- 当前开发窗口: 条目 **349–477**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
+- 当前待办: 把已审计的 v1.4.9 两份 zip + 校验清单上传 GitHub Release(需作者账号)；VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
+- 本机(2026-12-25 主力机 ROG_STRIX): 系统 Node v24.19.0 / npm 11.17.0 可用; VB-CABLE 已安装, core smoke 26/0。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
 - 项目: VRCLiveBoard —— VRChat OSC 工具, 把电脑状态/正在播放的媒体/公告板/翻译字幕显示到玩家头顶聊天框; 另有 VR 覆盖层键盘、相机运镜等开发工具/插件。
 - 位置: Z:\DeepSeek Harness工作区\VRCLiveBoard (UNC: \\Tank_os\anm\DeepSeek Harness工作区\VRCLiveBoard)。
@@ -1475,13 +1474,25 @@
 - 残余/注意: 增量语言映射假设上游 entries 只增不改(v1.0.2 如此); map 增量期间旧键保留(内存随播放时长线性, 电影量级可忽略); `recentCache` 以 TXT size/mtime+DB/WAL sig 失效, 极端同毫秒同尺寸改写不会命中(概率极低, 面板 5s 后会再刷); 直播时历史请求仍约 5–8ms/5s(有新内容必需), 无新内容约 3ms。
 - 关联: DEV-NOTES 474/475; `src/livetranslate-compat.js`、`plugins/livetranslate.js`、`scripts/checks/plugin-behavior.js`。
 
+## 477. v1.4.9「同频」发布准备: VB-CABLE 完整回归、依赖/市场包修复与安全基线重刷(2026-12-25)
+- 用户: "Z:\\DeepSeek Harness工作区\\VRCLiveBoard 这个文件夹里是我正在开发的软件，由于这个月这台电脑因为故障所以导致部分开发进度在另一台设备上进行了一段。你先阅读docs文件夹里的进度，然后回归正常开发进度。"
+- 解读与边界: 按 PROCESS-04 §13 先重锚定：`git log` HEAD `14ecb7e`、无运行中的 VRCLiveBoard/VRChat；工作区原有 8 个未提交文件=package-lock(1.4.6→1.4.8) + conflict-test* 被移到 `_removed-plugins`。`logs/app.log` 2026-12-24 22:06 的用户测试句明确「明天先发 1.49 版本…1.5 正式」；docs §4 下一项是 VB-CABLE 回归与正式打包/市场包/安全审计。本轮据此做 1.4.9 发布准备；未发布 1.4.9 新代号，暂以「同频」命名产物(可在正式上传前改名)，1.5.0「月光」保持 PLANNED。非目标: 不改用户 config、不代登录 GitHub、不新增功能。
+- 1) 设备回归: 当前主力机有 VB-CABLE(CABLE Input/Output、Steam Streaming、Realtek 等)，`node scripts/tests/mixer-core-smoke.js` → **26 PASS / 0 FAIL**；补齐 12-17 笔记本 SKIP 的 `live engine two custom channels` / `live custom control updated` / `cue actions/at accepted` / `cue loop still running past file length` / `cue per-track progress` / `fallback cue control monitor/duck` / `fallback cue control toggled`，另含降噪、0 值、拒绝过去 at 等。
+- 2) 依赖安全: `dep-audit` 初始 FAIL `npm audit 严重 0 / 高危 2 / 中 1`（ws 8.21.3→GHSA-37g9-w4hg-h9qr；semver 7.8.5→GHSA-rfgr-cjwv-66j6），`smtc.py` 哈希自 11-30 `a337198` 改动后未进基线。改 `package.json` overrides ws→**8.23.4**、`npm audit fix` 将 semver 升到 **7.8.6**，`npm install --ignore-scripts` 更新 lock/node_modules；复测 npm audit **0 漏洞**、dep-audit 0 FAIL。smtc.py 差异审阅为 app URL/非播放会话过滤，与 DEV-NOTES 1103 记录一致，哈希重刷。
+- 3) 市场包真缺陷(打包审计抓出): 旧 `make-market.js` 用 Windows tar.exe，4 个含中文文件名的官方市场包( friend-welcome / netease-lyrics / scheduled-board / weather-board )在 `pack-audit --plugin-pack` 下报“缺 UTF-8 标志 / 非法 UTF-8”，非中文系统解压会报损坏——此前市场包未纳入 release-audit，长期漏网。改 `scripts/make-market.js`: 用临时 stage + 同 make-dist 的 .NET ZipFile CreateFromDirectory + `fix-zip-sep.js`；按 pack-exclude 排除；写后自动 `pack-audit --plugin-pack` 自审。重建全部 5 个官方市场包(保留原 5 条目录，不让 camera-path 进市场)；friend-welcome 1.4.0 进 `market/index.json`(sha256 `5e0c95911a39…`, 759385 bytes)，5 包全 PASS；`dist/插件更新包/friend-welcome-1.4.0.zip` 同源生成并替换 1.3.4，pack-audit PASS。`release-audit.ps1` 第 7 步增审市场目录当前引用的全部包。
+- 4) 安全基线: `surface-scan` 初始 FAIL vb-audio.com(混音台安装引导外链)、1234(LM Studio 本机回环指引)、mixer-manager 的 spawn/fs.rmSync、vrcstatus 的 execFile 等。逐项核阅：外链仅打开官方下载页；1234 仅 127.0.0.1；mixer-manager 用固定引擎路径 + 参数数组 `shell:false`、删除的临时 cue 文件固定在数据目录；vrcstatus 只 execFile `tasklist`/`netstat` 固定参数。确认后 `surface-scan --update-baseline`、`dep-audit --update-baseline`；GSURF/GDEP 复跑 0 FAIL。
+- 5) 工作区与文档: `_removed-plugins` 三个目录与 HEAD 的 conflict-test 夹具逐文件 hash 一致→恢复原位、清回收目录，`.gitignore` 忽略运行期 `_removed-plugins/`；恢复后 GPLUG WARN 清零。版本同步到 1.4.9(同频): package.json / version.json(新增 8 条 history) / 使用说明标题+页脚+新增「十四、混音台」章节 / 版本说明新节 / README 当前版+下载名+功能一览；THIRD-PARTY 登记 ws/semver；DOC-BASELINE 同步：README 去掉“尚未发布”、SESSION 改为 12-25、功能卡更新为已打包+26/0；ISSUES 新增 M-20261225-01。`dev-notes-index.js --update` 刷新索引。
+- 6) 打包与发布审计: 见本条目末尾回填。
+- 残余/教训: ① 代号「同频」与发布日期由本轮暂定，正式上传前请用户确认；② 市场包是发给用户的 zip，必须和程序包一样过 `pack-audit --plugin-pack`，只验 hash/size 不够；③ 安全基线不会自动跟着新功能走，新依赖/新攻击面必须在发布轮重刷；④ VRChat 内端到端 <100ms 与用户听感仍不能用 core smoke 代替；⑤ GitHub Release 上传不在本轮(无写凭据)。
+- 关联: docs/SESSION-2026-11-23-SUMMARY.md；ISSUES M-20261225-01；F-20261123-01 虚拟混音台；docs/RELEASE-ASSETS.json。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
 
 | 条目 | 日期 | 标题 |
 | --- | --- | --- |
-| 1 | 2026-12-18 | 项目现状 |
+| 1 | 2026-12-25 | 项目现状 |
 | 2 | — | 架构速览 |
 | 3 | — | 环境事实(实测, 决定技术选型) |
 | 4 | — | 关键决策 |
@@ -1614,5 +1625,6 @@
 | 474 | 2026-12-22 | 语音字幕增强: 可选显示原文 + 开头标原文语种 + 排队/分条节奏(不丢内容) |
 | 475 | 2026-12-22 | 快节奏对话丢上下文: 诊断(不是丢条而是吞吐/延迟) + 自适应"只译文合并多条" + 最近字幕回看缓冲 |
 | 476 | 2026-12-22 | 474/475 改动后的性能审查与缺陷检查: 语言映射增量 / 回看缓存 / 快节奏原文兜底修正 |
+| 477 | 2026-12-25 | v1.4.9「同频」发布准备: VB-CABLE 完整回归、依赖/市场包修复与安全基线重刷 |
 
 <!-- DEV-NOTES-INDEX:END -->

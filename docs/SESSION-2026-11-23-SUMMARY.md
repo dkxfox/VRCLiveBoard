@@ -1,9 +1,9 @@
-# SESSION 进度总结（最后更新 2026-12-22；文件名沿用 2026-11-23）
+# SESSION 进度总结（最后更新 2026-12-25；文件名沿用 2026-11-23）
 
-> 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–476** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
-> 当前代码基线：`a1cdbe5`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；`main`/`origin` 与工作区状态以 `git log` / `git status` 为准）。
-> **重要：混音台尚未发布。** 公开最新 Release 仍是 2026-10-30 的 **v1.4.8「补漏」EA**（发布点 `04755fd`），发行包内没有混音台；`package.json` / `version.json` / README 仍是 1.4.8。下一版本未定，1.5.0「月光」目前只是 PLANNED 主题卡。
-> 本机（2026-12-17 笔记本）：无系统 Node/npm，使用 DSH 自带 Node v24.22.3 直接跑脚本；无 VB-CABLE。
+> 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–477** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
+> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计**；之后提交以 `git log` / `git status` 为准）。
+> **v1.4.9「同频」已封版（2026-12-25）**：版本号/说明/历史已同步，混音台与 11-23 起的开发内容进入正式发行包；本地产物位于 `dist\公开版\`，校验值追记在 `docs/RELEASE-ASSETS.json`。GitHub Release 上传见 §4（需作者账号）。1.5.0「月光」仍是后续 PLANNED 主题卡。
+> 本机（2026-12-25 主力机 ROG_STRIX）：系统 Node v24.19.0 + npm 11.17.0 可用；VB-CABLE 已安装，`mixer-core-smoke` 26 PASS / 0 FAIL。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 
 ## 0. 当前状态
 
@@ -22,6 +22,7 @@
 - 语音字幕显示增强（2026-12-22，详见 DEV-NOTES 474 / ISSUES M-20261222-02 / `docs/LIVETRANSLATE.md` §3）：翻译系统 → 语音字幕新增「显示原文」「开头显示原文语种」开关（默认关，`/api/sources` 即时生效+持久化）；格式 `[英语] 原文\n→ 译文`（仅语种 `[英语] 译文`；无译文原文保留），语种优先只读 LiveTranslate `transcripts.db` 的每条 `lang`（en/yue/zh→英语/粤语…），否则脚本+`asr_language` 兜底；字幕源重写为增量读取+队列：每条只显示一次、按字数停留 1.5–6.5s、积压加速、长内容按句读/空白分条（≤144 字/9 行，不丢字不截断）；Composer 增 `onSent` 回执，高优先级抢占不跳条；连续相同文本不卡队列；切换选项当前条立即重排。
 - 快节奏对话上下文丢失修复（2026-12-22 晚，DEV-NOTES 475 / ISSUES M-20261222-03 / `docs/LIVETRANSLATE.md` §3.1–3.3）：诊断出 TXT/DB 条数一致、队列最终全发，非丢条而是开原文+语种时吞吐不够（改前快段滞后中位 14s/p90 22s/max 26s）。新增「快节奏自动切译文」(`fastMode` 默认开)：队列≥3 或 6s 内≥4 条新到 → 暂时只发译文、连续多条(≤5)合并进一个 ≤144 字/9 行聊天框、长条仍分条、无译文原文兜底、已展示完整条不补发副本，慢下来约 6s 后恢复原文+语种；新增「最近字幕回看（缓冲）」面板 + `/api/ocrtl-lt?recent=20`（只读 TXT 尾部+DB 语种，显示最近 20 条时间/语种/译文/原文，不抓 LT 窗口、未加路由）。
 - 474/475 性能与缺陷复查（2026-12-22 晚，DEV-NOTES 476 / ISSUES M-20261222-04）：修快节奏在 `showOriginal=false` 时误把未翻译原文兜底进译文批次（现在仅开启原文时兜底）；`readLanguageMap` 由每次 WAL 变化重查 600 行/重建 1200 键(5.7–10ms)改为按 `id>lastId` 增量并入(1.23ms/新行)，首载/DB 变小/`max(id)<lastId`(清空历史 id 回退)才全量、锁库保留旧映射；`recentTranscriptEntries` 加 8-key 缓存(文件 size/mtime+DB/WAL sig+limit+lang)+64KB→256KB 尾读回落→未变化命中 5.83→0.91ms、回看接口热 7–10→3.0–3.6ms；`displayOpts` 仅 showLang 时读 asr hint；无新增轮询。160 组随机模糊+增量/全量映射对比(1771 键 0 失配)通过。
+- v1.4.9「同频」封版（2026-12-25，DEV-NOTES 477 / ISSUES M-20261225-01）：当前主力机 VB-CABLE 完整 core smoke **26 PASS / 0 FAIL**；`ws` overrides 8.21.3→8.23.4、`semver` 7.8.5→7.8.6，npm audit 0 漏洞；修复 `make-market.js` 用 tar 写中文文件名丢 UTF-8 标志的旧缺陷（改用 .NET ZipFile + 自审），重建官方市场 5 包（含 friend-welcome 1.4.0）与插件更新包；刷新攻击面/产物哈希基线（smtc.py 自 11-30 起漂移）；版本号/说明/历史/README/使用说明同步，审计结果见 §2。
 
 ## 1. 已完成功能
 
@@ -51,7 +52,7 @@
 
 ## 2. 验证与证据（2026-12-17 本机实跑）
 
-- 本机使用 DSH 自带 Node v24.22.3：`node scripts/tests/mixer-core-smoke.js` → **19 PASS / 0 FAIL / 2 SKIP**。
+- 2026-12-17 笔记本（无 VB-CABLE，DSH 自带 Node v24.22.3）：`node scripts/tests/mixer-core-smoke.js` → 19 PASS / 0 FAIL / 2 SKIP（历史记录）。
   - 2 SKIP = `live multi-custom` 与 `cue fallback`：本机没有 VB-CABLE 的 `CABLE Input`，两段设备相关用例未执行；**真实多通道/Cue 监听/duck 链路仍需在带 CABLE 的机器补跑**。原 12-01 的 **23 PASS** 属旧脚本+原设备记录，不是本轮本机结果；本轮新增 3 条 0 值回归断言。
   - 已通过的部分包括引擎版本 0.8.0、离线麦克风处理、customs/control、Cue at 拒绝、旧插件归档、0 增益/lead 保持。
 - `run-gates.ps1 -AllowDirty`（按用户指示绕过实验听写 G4，不跑 `-Smoke`）→ **15 PASS / 0 FAIL**；GCONF **0 FAIL / 0 WARN**。G4 听写不属于本轮收口；听写状态串扰的附带修复仅作记录，不再投入。
@@ -73,9 +74,9 @@
 
 ## 3. 已知限制 / 风险
 
-- 正式打包、插件市场包、安全审计仍未做；现有 `dist/公开版` 是 2026-10-30 的 1.4.8 旧包，不含混音台。发布前需重打包并做 pack-audit / release-audit / 安全审计。
+- v1.4.9「同频」已完成本地打包 / release-audit / 市场包重建（详见 DEV-NOTES 477 与根目录本次审计报告）；GitHub Release 仍需作者账号上传。旧 `dist/公开版` 的 1.4.8 包已在 make-dist 开跑时清理，仅保留本版产物。
 - 端到端 <100ms 未正式达标；CABLE 往返约 100–126ms，VRChat 内端到端未重新验收。
-- 本机无 VB-CABLE；`mixer-core-smoke` 的两段设备用例 SKIP，不能把本机 19 PASS 当作完整音频验收。
+- 2026-12-25 主力机已用 VB-CABLE 跑完 `mixer-core-smoke`：**26 PASS / 0 FAIL**（含 live multi-custom 与 cue fallback）；VRChat 内端到端 <100ms 与预设/duck/Cue 听感仍待用户实机确认。
 - 本机 `config.json` 迁移后的 mixer 设备仍是主力机名称（`CABLE Input`、`Front Mic (Realtek USB Audio)`、`Realtek USB Audio`），本机设备列表里没有这些；实机混音前需在混音台界面重选本机设备（可用 VoiceMeeter VAIO，或先安装 VB-CABLE）。
 - 性能：`resolvePython` 已缓存，但首次探测仍同步（热后数秒/冷时约 21s；`.pydist` 在 Z:，import winsdk 18.8s）；`/api/health` 的 portCheck 偏重，存活探针用 `/api/status`。本地 OCR/OCR 区域源已整体移除，不再有"保持关闭"的开关；从 Z: 冷加载 Node 模块极慢（systeminformation 28–68s、osc 91s、输入法 104s），长期实机建议把工作副本或 `node_modules`/`.pydist` 复制到本地盘。既有前端 `applyLang` bdVar 静默报错不影响界面。
 - 本地视觉模型：LM Studio 0.4.31 + Qwen3-VL-4B-Instruct 加载后实测占约 3.5GB 显存（6GB 卡只余 ~0.1GB，本机还有 MuMu/QQ 等占显存；要先关其它占显存程序），TTL 10 分钟自动卸载；首次/空闲后首张可能 20–50 秒（本机首次连接测试 48.6 秒），预热后约 5–15 秒；4B 输出偶有误译，不能当云端等级替代；当前为可选指引与实验配置，不随包分发模型/安装器，不自动安装。
@@ -93,10 +94,9 @@
 
 ## 4. 下次优先做
 
-1. 到带 VB-CABLE 的机器复跑完整 `mixer-core-smoke`（设备相关两段 + 全部 26 项），并做 VRChat 内端到端 <100ms 验收。
-2. 正式打包 / 插件市场包 / 安全审计（含 surface-scan 基线复核）；确认下一版本号与主题（当前唯一规划：1.5.0「月光」）。
-3. 发布前四同步：README / 使用说明 / 版本说明 / version；打包后追记 RELEASE-ASSETS 并跑 gate。
-4. 人工听感验收：预设增益/duck、Cue 麦克风回避；确认无误再把功能卡从 BUILD 收口。
+1. 将 `dist\公开版` 的 v1.4.9 两份 zip 与 `SHA256SUMS-v1.4.9.txt` 上传 GitHub Release（本会话完成本地打包/审计，不代替作者登录）；上传后以 Release 资产 digest 复核 `docs/RELEASE-ASSETS.json`。
+2. 在 VRChat 内做混音台端到端 <100ms 验收与人工听感验收：预设增益/duck、Cue 麦克风回避；确认无误再把功能卡从 BUILD 收口。
+3. 1.5.0「月光」按主题卡继续规划/开发（本版是 1.4.x 功能版，未占用 1.5.0）。
 
 ## 5. 关键入口
 

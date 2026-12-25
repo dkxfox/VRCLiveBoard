@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-10-30",
+  "updated": "2026-12-25",
   "note": "插件目录: 由 scripts/make-market.js 生成, 请勿手改(改插件的 manifest 后重新生成)。tier: official=官方 / reviewed=已审核第三方 / experimental=实验区(默认最严策略)。",
   "items": [
     {
@@ -22,8 +22,8 @@
         "互动"
       ],
       "url": "https://cdn.jsdelivr.net/gh/dkxfox/VRCLiveBoard@main/market/packages/bilibili-live-0.3.0.zip",
-      "sha256": "f043f36ce212080080aca2638918b68c91c4824452455bb562499a5a27fb7dcb",
-      "size": 40231,
+      "sha256": "0cc7efc42fa94b337855da52b3c2638b8905976e3a3cd157c518d0965d875d6c",
+      "size": 39117,
       "permissions": {
         "network": [
           "live-open.biliapi.com",
@@ -38,7 +38,7 @@
         "ports": []
       },
       "changelog": "0.3.0: 高价值消息保持展示(SC/礼物/上舰逐类时长)、直播间信息展示(标题/房间号/热度开关)、设置改完即时生效; 修复场次解析/结束场次/断线重开局/弹幕被占屏者挡住等 8 处问题。**需重新红窗授权一次**。",
-      "publishedAt": "2026-09-27",
+      "publishedAt": "2026-12-25",
       "minApp": "1.4.4"
     },
     {
@@ -49,14 +49,14 @@
         "name": "VRCLiveBoard 官方",
         "contact": "https://github.com/dkxfox/VRCLiveBoard"
       },
-      "version": "1.3.4",
+      "version": "1.4.0",
       "api": "2.0.0",
       "tier": "official",
-      "summary": "指定好友进入房间时显示专属欢迎语并轮巡(仅显示显示名,不发送 UID),结束后自动恢复原状",
+      "summary": "指定好友进入房间时显示专属欢迎语并轮巡(仅显示显示名,不发送 UID);短时间多人连进自动加速轮播,可排队逐个展示或超时截止",
       "tags": [],
-      "url": "https://cdn.jsdelivr.net/gh/dkxfox/VRCLiveBoard@main/market/packages/friend-welcome-1.3.4.zip",
-      "sha256": "abf88322a6853251798b7a0826002a981dfa16a6f7f00a9553c3299f075774ce",
-      "size": 757922,
+      "url": "https://cdn.jsdelivr.net/gh/dkxfox/VRCLiveBoard@main/market/packages/friend-welcome-1.4.0.zip",
+      "sha256": "5e0c95911a392ed2c6c521f40f8b166c9745d96f3266e3884b787988b4fc7930",
+      "size": 759385,
       "permissions": {
         "network": [],
         "filesystem": {
@@ -66,8 +66,8 @@
         "process": false,
         "ports": []
       },
-      "changelog": "1.3.4 修复导入导出闭环: 导出的名单可直接导入(不再误报失败), zh-CN/zh-TW/en 表头都能识别; VRChat 更新后进房快照延迟到 +25s 时也不再重复欢迎已在场好友(改为等自己出现再判定快照)。需重新红窗授权一次,1.3.3 补齐 vendor 里 SheetJS 的 Apache-2.0 许可文本与第三方声明(合规; 因授权哈希覆盖插件目录, 更新后需重新授权一次)",
-      "publishedAt": "2026-10-30",
+      "changelog": "1.4.0 多人连进升级: 短时间多位好友进房自动进入连进模式(判定窗口/每片秒数/轮播次数/好友间停顿可调); 支持「挨个排队展示」与「超时截止」两种策略(截止从本批第一位进房算起); 单人进房保持原节奏; 插件设置里新增连进设置表单,1.3.4 修复导入导出闭环: 导出的名单可直接导入(不再误报失败), zh-CN/zh-TW/en 表头都能识别; VRChat 更新后进房快照延迟到 +25s 时也不再重复欢迎已在场好友(改为等自己出现再判定快照)。需重新红窗授权一次,1.3.3 补齐 vendor 里 SheetJS 的 Apache-2.0 许可文本与第三方声明(合规; 因授权哈希覆盖插件目录, 更新后需重新授权一次)",
+      "publishedAt": "2026-12-25",
       "minApp": "1.4.0"
     },
     {
@@ -84,8 +84,8 @@
       "summary": "配合 SMTC 媒体功能: 识别网易云正在播放歌曲的歌词, 原文+译文同步显示在聊天框; 1.1.3 支持 CDP 精确进度+歌名, 一键启动智能查找安装路径(运行进程/注册表/默认目录/手动填写), 自定义安装目录也能用; 需要进程能力: 启动/结束网易云、写桌面快捷方式, 并占用本地调试端口 9234",
       "tags": [],
       "url": "https://cdn.jsdelivr.net/gh/dkxfox/VRCLiveBoard@main/market/packages/netease-lyrics-1.1.3.zip",
-      "sha256": "208f4f30fddfd180566582888b9ebb9b72d1ff86d3105105c4ec7b2c73f80802",
-      "size": 15841,
+      "sha256": "da44fb78cc1b6bfaa63df38c3e7bf1d8c69ca859766103dae5e992e7f3455b95",
+      "size": 15211,
       "permissions": {
         "network": [
           "music.163.com",
@@ -101,7 +101,7 @@
         ]
       },
       "changelog": "",
-      "publishedAt": "2026-09-27",
+      "publishedAt": "2026-12-25",
       "minApp": "1.4.0"
     },
     {
@@ -118,8 +118,8 @@
       "summary": "定时公告: 常规轮播 + 整点/半点播报 + 指定日期时间特殊公告(可中断其它功能, 支持 Excel 批量管理)",
       "tags": [],
       "url": "https://cdn.jsdelivr.net/gh/dkxfox/VRCLiveBoard@main/market/packages/scheduled-board-2.0.1.zip",
-      "sha256": "ef358337319aba071701c0db408500906e2908ce28d741d2479e4778f20a71ac",
-      "size": 757904,
+      "sha256": "b781f69e70dcac4c0e497d81eb4d6385a1b0b3e8fad0b8737f75567b596a25fe",
+      "size": 756914,
       "permissions": {
         "network": [],
         "filesystem": {
@@ -130,7 +130,7 @@
         "ports": []
       },
       "changelog": "2.0.1 补齐 vendor 里 SheetJS 的 Apache-2.0 许可文本与第三方声明(合规; 因授权哈希覆盖插件目录, 更新后需重新授权一次)",
-      "publishedAt": "2026-09-27",
+      "publishedAt": "2026-12-25",
       "minApp": "1.4.0"
     },
     {
@@ -147,8 +147,8 @@
       "summary": "多城市天气轮巡播报: 主源 Open-Meteo(免密钥, 中文城市名), 失败自动降级 wttr.in; 支持批量管理",
       "tags": [],
       "url": "https://cdn.jsdelivr.net/gh/dkxfox/VRCLiveBoard@main/market/packages/weather-board-1.0.1.zip",
-      "sha256": "2f0dc9eb316449d33cce21a18f4b51caafe8d8a60e4b1adb79569955f9e05f99",
-      "size": 729778,
+      "sha256": "2a4be64c614d4238f6547685af48c4767eba2a338a7fc6ceba80c587b1e5a43d",
+      "size": 728773,
       "permissions": {
         "network": [
           "api.open-meteo.com",
@@ -163,7 +163,7 @@
         "ports": []
       },
       "changelog": "1.0.1 补齐 vendor 里 SheetJS 的 Apache-2.0 许可文本与第三方声明(合规; 因授权哈希覆盖插件目录, 更新后需重新授权一次)",
-      "publishedAt": "2026-09-27",
+      "publishedAt": "2026-12-25",
       "minApp": "1.4.0"
     }
   ]

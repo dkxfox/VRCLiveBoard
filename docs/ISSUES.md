@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-22 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–476）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476。
+> **2026-12-25 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–477）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476；**2026-12-25 v1.4.9「同频」发布前体检与依赖/市场包修复见 M-20261225-01 / DEV-NOTES 477**。
 
 ## 卡片模板
 
@@ -21,6 +21,19 @@
 ```
 
 ---
+
+## 2026-12-25 v1.4.9「同频」发布准备（已修复；本地打包审计）
+
+### M-20261225-01 【S2/S4】发布前体检：ws/semver 漏洞、市场包中文名编码缺陷、安全基线漂移与 VB-CABLE 实机回归
+- 状态: FIXED
+- 严重度: S2（依赖高危通告；市场包在非中文系统解压会报损坏）/ S4（安全基线漂移、发布阻塞）
+- 来源: 承接 `docs/SESSION-2026-11-23-SUMMARY.md` §4「正式打包 / 插件市场包 / 安全审计」；2026-12-24 晚用户明确「明天先发 1.49 版本，…1.5 正式」。
+- 现象: `dep-audit` 报 2 高 1 中（ws/semver）与 `smtc.py` 哈希偏离；`surface-scan` 报 `vb-audio.com`、端口 1234、mixer-manager/vrcstatus 的 child_process/spawn/fs.rmSync/execFile 未入基线；GPLUG 报 friend-welcome 更新包停在 1.3.4；`market/index.json` 的 friend-welcome 仍是 1.3.4；`pack-audit --plugin-pack` 实测 4 个旧市场包含无 UTF-8 标志的中文文件名、解压时报损坏；2026-12-17 笔记本 core smoke 有 2 项设备用例 SKIP。
+- 根因: ws 8.21.3 命中 GHSA-37g9-w4hg-h9qr，semver 7.8.5 命中 GHSA-rfgr-cjwv-66j6；`make-market.js` 调 Windows `tar.exe` 把中文文件名按本机代码页写入且未设 UTF-8 标志；安全基线自 12-18 后未随新攻击面重刷；`smtc.py` 在 a337198（11-30 过滤 app URL/非播放会话）后未更新供应链哈希；12-17 的笔记本没有 VB-CABLE。
+- 改动: `package.json` overrides ws→8.23.4 + `npm audit fix` 更新 semver 7.8.6；`scripts/make-market.js` 改用 .NET ZipFile（同 make-dist）+ `fix-zip-sep.js` 并自审产物、排除项保持 pack-exclude；重建 5 个当前官方市场包与 `dist/插件更新包/friend-welcome-1.4.0.zip`（移除旧 1.3.4）；`release-audit.ps1` 增审市场目录当前引用包；`SECURITY-BASELINE.json` 人工复核后重刷 surface/supplyChain；恢复被移到 `_removed-plugins` 且与 HEAD 字节一致的三套 conflict-test 开发夹具，并在 `.gitignore` 忽略回收目录；`THIRD-PARTY.md` 登记 ws/semver；版本/说明/history/README/使用说明等同步到 v1.4.9。
+- 验证: 主力机 `mixer-core-smoke` **26 PASS / 0 FAIL**；npm audit **0 漏洞**；`dep-audit`、`surface-scan` 归零；新市场 5 包与插件更新包 `pack-audit --plugin-pack` 全 PASS；release-audit 最终结果见 DEV-NOTES 477 与本次审计报告。
+- 残余: GitHub Release 上传需作者账号；VRChat 内 <100ms 端到端与预设/duck/Cue 听感仍待人工验收（功能卡保持 BUILD）。
+- 关联: DEV-NOTES 477；`package.json` / `package-lock.json` / `scripts/make-market.js` / `scripts/checks/release-audit.ps1` / `market/*` / `docs/SECURITY-BASELINE.json`。
 
 ## 2026-12-22 依赖更新（已适配；未替代用户完成新版首次配置）
 

@@ -129,6 +129,16 @@ RunStep '7. 发布包审计 + SHA256 清单' {
   $plugZips = @(Get-ChildItem $plugDir -Filter '*.zip' -File -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName })
   if ($plugZips.Count) { node scripts\checks\pack-audit.js --plugin-pack @plugZips; if ($LASTEXITCODE -ne 0) { Log 'FAIL 插件更新包审计未通过'; $script:exit = 1 } else { Log ('插件更新包审计通过(' + $plugZips.Count + ' 个)') } }
   else { Log 'WARN 没有找到插件更新包(dist\插件更新包\*.zip)' }
+  # 市场目录当前引用的包也要能安全解压: 中文文件名带 UTF-8 标志、无禁入文件/机密
+  $miPath = Join-Path $proj 'market\index.json'
+  if (Test-Path $miPath) {
+    $mi = Get-Content $miPath -Raw -Encoding UTF8 | ConvertFrom-Json
+    $marketZips = @($mi.items | ForEach-Object { $zipName = [string]$_.url -replace '^.*/', ''; Join-Path (Join-Path $proj 'market\packages') $zipName } | Where-Object { Test-Path -LiteralPath $_ })
+    if ($marketZips.Count) {
+      node scripts\checks\pack-audit.js --plugin-pack @marketZips
+      if ($LASTEXITCODE -ne 0) { Log 'FAIL 市场目录包审计未通过'; $script:exit = 1 } else { Log ('市场目录包审计通过(' + $marketZips.Count + ' 个)') }
+    } else { Log 'WARN 市场目录没有可审计的当前包' }
+  }
   # 发布后追记检查(2026-09-27 增补, WARN 不阻塞): docs/RELEASE-ASSETS.json 必须有本版条目 —— 客户端从它读校验和;
   # 1.4.4 发布时漏了这步(客户端只能看到 1.4.3), 所以这里留个可见提醒(追记发生在发布之后, 故不能是 FAIL)。
   try {

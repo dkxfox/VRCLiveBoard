@@ -14,11 +14,12 @@
       "music.163.com",
       "nodejs.org",
       "raw.githubusercontent.com",
-      "space.bilibili.com",
+      "vb-audio.com",
       "wttr.in",
       "www.python.org"
     ],
     "ports": [
+      "1234",
       "9000",
       "9001",
       "9234",
@@ -29,6 +30,7 @@
     "dangerous": {
       "child_process": [
         "plugins/netease-lyrics/index.js",
+        "src/audio/mixer-manager.js",
         "src/capturehost.js",
         "src/consolewin.js",
         "src/diagnose.js",
@@ -40,16 +42,24 @@
         "src/pyhelper.js",
         "src/sources/hardware.js",
         "src/sources/media.js",
+        "src/vrcstatus.js",
         "src/web/server.js"
       ],
       "spawn(": [
         "plugins/netease-lyrics/index.js",
+        "src/audio/mixer-manager.js",
         "src/capturehost.js",
         "src/dictation.js",
         "src/main.js",
         "src/ocrtranslate.js",
         "src/pluginsys/manager.js",
         "src/sources/media.js",
+        "src/web/server.js"
+      ],
+      "fs.rmSync": [
+        "electron/userdata-cleanup.js",
+        "src/audio/mixer-manager.js",
+        "src/pluginsys/manager.js",
         "src/web/server.js"
       ],
       "execFile": [
@@ -61,17 +71,12 @@
         "src/portablepy.js",
         "src/pyhelper.js",
         "src/sources/hardware.js",
-        "src/sources/media.js",
-        "src/web/server.js"
-      ],
-      "fs.rmSync": [
-        "electron/userdata-cleanup.js",
-        "src/pluginsys/manager.js",
+        "src/vrcstatus.js",
         "src/web/server.js"
       ]
     }
   },
-  "updatedAt": "2026-12-18",
+  "updatedAt": "2026-12-25",
   "zipVolumes": {
     "asOf": "v1.4.7 EA(2026-10-30, 人工复核后更新): 打包排除清单新增用户个人文件「VR chat相机入门手册原始文件.docx」与 assets/motions 测试动作(约26.4MB), 二者此前会误入 Lite/Desktop 包(已复核 zip 条目, 现均不在包内); Lite 205 -> 209 条目 / 9.46 -> 8.99MB; Desktop 条目 1586 不变 / 288.2 -> 281.4MB(净 -6.9MB: 排除个人文件约26.4MB, 其余为 Electron 43.8.4 运行时更新)。机密扫描 CLEAN、无 .bak、无 logs/、Lite 正确排除彩蛋视频。",
     "Lite-RequiresNode": {
@@ -95,7 +100,7 @@
       "VRCLiveBoard.exe": "96db5f26efa8dc32e939ec336e57f54980b03175a7968b884f13f6b239d5306a",
       "electron/app.ico": "6abfc57d3b487d58ee619dd692bc1e4160ee76202dd86f21cafe12237b28c4f3",
       "scripts/launcher/launcher.cs": "f73ac96fc16b94707373fe1a35bdea849e47b175a3a936b24cad3855c4ab5921",
-      "src/helpers/smtc.py": "1f56bcb0ead2fac496662b682ed061600a3d88652851506d6a14df36271ee96a",
+      "src/helpers/smtc.py": "676baac259fbc42709a11122886c411b38b5dc884e0a4ce2a004addb65f14678",
       "src/helpers/screen_capture.ps1": "c5a798a07469eda44d4b2e02a09a24320f030cabcd16537cdd43d6e6d37a22d2",
       "plugins/friend-welcome/vendor/": "8601719a849dd93f3cd877dcd0837fc23f1a1159bb3ee9192b74d69e67357e62",
       "plugins/scheduled-board/vendor/": "8601719a849dd93f3cd877dcd0837fc23f1a1159bb3ee9192b74d69e67357e62",

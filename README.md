@@ -2,11 +2,11 @@
 
 **把电脑状态、正在播放的音乐、公告板、翻译字幕,显示到 VRChat 头顶聊天框的 Windows 小工具。**
 
-> 当前版本:v1.4.8(代号「补漏」, 抢先体验 EA；公开发行版不含 main 上尚未发布的混音台)
+> 当前版本:v1.4.9(代号「同频」, 功能版)
 > 首个正式公开版 v1.3.0 发布于 2026-09-01 —— 这一天也是作者 27 岁的生日。
 > 无数散落的星光汇成轨道,从凌晨三点走到黎明。
 >
-> **2026-12-17 说明**：`main` 分支自 2026-11-23 起包含**尚未发布**的“虚拟混音台”开发内容，未随 v1.4.8 打包；公开下载仍以 Releases 的最新发行包为准，混音台将随下一版本发布。
+> **2026-12-25 v1.4.9**：自 2026-11-23 起的开发内容已随本版发布——新增主程序「虚拟混音台」（系统 / 麦克风 / 自定义通道、同步 Cue、监听、降噪与闪避），并包含 LiveTranslate 1.0.2 适配与语音字幕增强、OSCQuery 状态检测、好友欢迎 1.4.0 多人连进、性能优化与依赖安全修复。
 > **2026-12-18 说明**：本地 OCR（tesseract）识别已移除；截图翻译只保留多模态视觉模型，OCR 区域字幕源同步退役。新增可选的 **LM Studio + Qwen3-VL-4B** 本地视觉模型部署指引（见 `docs/LOCAL-VISION.md` 与控制台「翻译系统」页）。
 > **2026-12-19 说明**：VRChat OSC 状态改为通过 OSCQuery `/HOST_INFO` 检测，不再依赖 `output_log`（VRChat Logging=Errors Only 也能正确显示）；**好友欢迎仍需把 VRChat → Settings → Debug → Logging 改为 Full** 才能收到玩家进房事件（控制台会提示当前日志级别）。
 > **2026-12-19 好友欢迎 1.4.0**：短时间多位好友进房自动进入连进节奏（窗口/每片秒数/轮播次数/好友间停顿可调，不再丢弃后面的好友）；插件卡「设置」可选「挨个排队展示」或「超时截止」。
@@ -22,6 +22,7 @@
 - 电脑状态轮播(CPU / GPU / 内存 / 网速)
 - 正在播放的音乐(系统媒体控制 SMTC;网易云支持 CDP 精确进度与歌词同步)
 - 自定义公告板(多页轮播、变量模板)
+- **虚拟混音台**:系统 / 麦克风 / 自定义通道混成一路送 VRChat 麦克风,支持 Cue 同步、监听、降噪/闪避、电平表与预设(需 VB-CABLE)
 - 语音字幕(配合 LiveTranslate)与截图翻译(多模态视觉模型；可选 LM Studio 本地 Qwen3-VL-4B)
 - 官方可选插件:好友欢迎、定时公告、天气播报、网易云歌词;插件系统自由扩展
 - 三语控制台(简体中文 / 繁體中文 / English)、健康总览、一键诊断、侧边栏导航
@@ -29,8 +30,8 @@
 ## 快速开始(Windows)
 
 1. 下载发行包(见本仓库 **Releases**):
-   - `VRCLiveBoard-Desktop-SelfContained-v1.4.8.zip` — 免装环境, 解压即用
-   - `VRCLiveBoard-Lite-RequiresNode-v1.4.8.zip` — 需 Node.js, 首次启动自动安装依赖
+   - `VRCLiveBoard-Desktop-SelfContained-v1.4.9.zip` — 免装环境, 解压即用
+   - `VRCLiveBoard-Lite-RequiresNode-v1.4.9.zip` — 需 Node.js, 首次启动自动安装依赖
 2. 解压 → 双击 `启动.bat`(或桌面版 `启动桌面版.bat` / `VRCLiveBoard.exe`)
 3. VRChat 内:Action Menu → Options → OSC → Enabled
 4. 从零开始的完整教程:随包《使用说明.txt》(13 章)
@@ -43,7 +44,7 @@
 每个发行版的 **SHA256 校验值公示在对应 Release 说明里**,下载后可自行核对:
 
 ```powershell
-Get-FileHash .\VRCLiveBoard-Lite-RequiresNode-v1.4.8.zip -Algorithm SHA256
+Get-FileHash .\VRCLiveBoard-Lite-RequiresNode-v1.4.9.zip -Algorithm SHA256
 ```
 
 ## 从源码运行

@@ -7,9 +7,10 @@
 // 纪律: 只认有 manifest.json 的插件目录; 打包排除 data/ 与 node_modules/(运行时数据与依赖不进包);
 //       每个包算 sha256 写进目录 —— 客户端安装前必须校验它(篡改/缓存投毒都在这里被挡下)。
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
 const PLUGINS = path.join(ROOT, 'plugins');
@@ -29,6 +30,17 @@ if (['official', 'reviewed', 'experimental'].indexOf(TIER) < 0) { console.log('t
 const only = String(arg('only', '')).split(',').map(function (s) { return s.trim(); }).filter(Boolean);
 
 function sha256File(p) { return crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex'); }
+
+// Windows tar.exe 会把中文文件名按本机代码页写进 zip 且不设 UTF-8 标志(非中文系统解压报损坏)。
+// 与 make-dist 用同一个 .NET ZipFile 写法, 再交给 fix-zip-sep.js 把反斜杠规范成 '/'.
+function writeMarketZip(srcDir, zipPath) {
+  const ps = "$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [System.IO.Compression.ZipFile]::CreateFromDirectory($env:VRCB_ZIP_SRC, $env:VRCB_ZIP_DST, [System.IO.Compression.CompressionLevel]::Optimal, $false)";
+  execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+    env: Object.assign({}, process.env, { VRCB_ZIP_SRC: srcDir, VRCB_ZIP_DST: zipPath }),
+    windowsHide: true
+  });
+  execFileSync(process.execPath, [path.join(ROOT, 'scripts', 'fix-zip-sep.js'), zipPath], { windowsHide: true });
+}
 
 // 2026-09-27 修: 市场发布器此前**不认 pack-exclude 的禁入名单** —— 结果三个 conflict-test* 开发夹具(全权限/演示用)
 // 被当官方插件打进了市场索引(实测: 第一次重建就出现了 3 条)。现在凡命中 forbiddenNamePatterns 的 id 一律跳过,
@@ -58,17 +70,31 @@ for (const id of ids) {
   const zip = path.join(PKGS, id + '-' + version + '.zip');
   if (!DRY) {
     fs.rmSync(zip, { force: true });
-    // 排除项 = data/ + node_modules/ + pack-exclude 里针对本插件的条目(形如 plugins/<id>/xxx)
+    // 排除项 = data/ + node_modules/ + pack-exclude 里针对本插件的目录(形如 plugins/<id>/xxx)
     const prefix = 'plugins/' + id + '/';
     const extra = [];
     for (const d of (PE.dirs || [])) {
       const s = String(d).replace(/\\/g, '/');
       if (s.toLowerCase().indexOf(prefix.toLowerCase()) === 0) extra.push(s.slice(prefix.length).replace(/\/+$/, ''));
     }
-    const tarArgs = ['-a', '-c', '-f', zip, '--exclude=data', '--exclude=node_modules']
-      .concat(extra.map(function (e) { return '--exclude=./' + e; }))
-      .concat(['-C', dir, '.']);
-    execFileSync('tar', tarArgs, { windowsHide: true });
+    const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'vrcb-market-' + id + '-'));
+    try {
+      const excluded = ['data', 'node_modules'].concat(extra).map(function (e) { return String(e).replace(/\\/g, '/').toLowerCase(); });
+      fs.cpSync(dir, stage, {
+        recursive: true,
+        filter: function (src) {
+          const rel = path.relative(dir, src).replace(/\\/g, '/').toLowerCase();
+          if (!rel) return true;
+          return !excluded.some(function (e) { return rel === e || rel.indexOf(e + '/') === 0; });
+        }
+      });
+      writeMarketZip(stage, zip);
+    } finally {
+      fs.rmSync(stage, { recursive: true, force: true });
+    }
+    // 自己生成的包也过同一把尺: 抓到过 tar.exe 中文文件名无 UTF-8 标志的真实缺陷.
+    const audit = spawnSync(process.execPath, [path.join(ROOT, 'scripts', 'checks', 'pack-audit.js'), '--plugin-pack', zip], { stdio: 'inherit', windowsHide: true });
+    if (audit.status !== 0) throw new Error('市场包自审未通过: ' + path.basename(zip));
   }
   const size = DRY ? 0 : fs.statSync(zip).size;
   const hash = DRY ? '0'.repeat(64) : sha256File(zip);

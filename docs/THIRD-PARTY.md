@@ -10,6 +10,8 @@
 | --- | --- | --- | --- | --- |
 | electron | 43.8.4 | MIT(内嵌 Chromium / Node 各自许可) | 桌面外壳; 内嵌 Node **24.22.1**(`electron --version` 实测) | `node_modules/electron/dist/` — 自带 `LICENSE` 与 `LICENSES.chromium.html` ✓ |
 | osc | 2.4.5 | MIT OR GPL-2.0(我们按 **MIT** 使用) | OSC UDP 发送 | `node_modules/osc` — 包内无 LICENSE 文件, 依 package.json 声明 |
+| ws(经 `overrides` 固定) | 8.23.4 | MIT | osc 的传递依赖, 仅用 OSC UDP 发送; 1.4.9 起替代有高危通告的 8.21.3 | `node_modules/ws` — 包内自带 `LICENSE` ✓ |
+| semver(经 @electron/get) | 7.8.6 | ISC | Electron 下载器的传递依赖; 1.4.9 起替代有中危通告的 7.8.5 | `node_modules/semver` — 包内自带 `LICENSE` ✓ |
 | systeminformation | 5.33.19 | MIT | CPU / GPU / 内存 / 网速采集 | `node_modules/systeminformation` — 自带 `LICENSE` ✓ |
 
 Lite 包不带 electron(需系统 Node 22+), 其余依赖由 npm 按需安装, 许可文本随包落地。
