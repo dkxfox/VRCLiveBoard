@@ -2,7 +2,7 @@
 
 > 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–477** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
 > 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计**；之后提交以 `git log` / `git status` 为准）。
-> **v1.4.9「同频」已封版（2026-12-25）**：版本号/说明/历史已同步，混音台与 11-23 起的开发内容进入正式发行包；本地产物位于 `dist\公开版\`，校验值追记在 `docs/RELEASE-ASSETS.json`。GitHub Release 上传见 §4（需作者账号）。1.5.0「月光」仍是后续 PLANNED 主题卡。
+> **v1.4.9「同频」已发布（2026-12-25 15:42 +08，GitHub Release id `497069739`，latest/非预发布）**：三个资产的 GitHub digest 与本地一致，发布地址 https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.9 ；混音台与 11-23 起的开发内容进入正式发行包；本地产物位于 `dist\公开版\`，校验值追记在 `docs/RELEASE-ASSETS.json`。1.5.0「月光」仍是后续 PLANNED 主题卡。
 > 本机（2026-12-25 主力机 ROG_STRIX）：系统 Node v24.19.0 + npm 11.17.0 可用；VB-CABLE 已安装，`mixer-core-smoke` 26 PASS / 0 FAIL。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 
 ## 0. 当前状态
@@ -22,7 +22,7 @@
 - 语音字幕显示增强（2026-12-22，详见 DEV-NOTES 474 / ISSUES M-20261222-02 / `docs/LIVETRANSLATE.md` §3）：翻译系统 → 语音字幕新增「显示原文」「开头显示原文语种」开关（默认关，`/api/sources` 即时生效+持久化）；格式 `[英语] 原文\n→ 译文`（仅语种 `[英语] 译文`；无译文原文保留），语种优先只读 LiveTranslate `transcripts.db` 的每条 `lang`（en/yue/zh→英语/粤语…），否则脚本+`asr_language` 兜底；字幕源重写为增量读取+队列：每条只显示一次、按字数停留 1.5–6.5s、积压加速、长内容按句读/空白分条（≤144 字/9 行，不丢字不截断）；Composer 增 `onSent` 回执，高优先级抢占不跳条；连续相同文本不卡队列；切换选项当前条立即重排。
 - 快节奏对话上下文丢失修复（2026-12-22 晚，DEV-NOTES 475 / ISSUES M-20261222-03 / `docs/LIVETRANSLATE.md` §3.1–3.3）：诊断出 TXT/DB 条数一致、队列最终全发，非丢条而是开原文+语种时吞吐不够（改前快段滞后中位 14s/p90 22s/max 26s）。新增「快节奏自动切译文」(`fastMode` 默认开)：队列≥3 或 6s 内≥4 条新到 → 暂时只发译文、连续多条(≤5)合并进一个 ≤144 字/9 行聊天框、长条仍分条、无译文原文兜底、已展示完整条不补发副本，慢下来约 6s 后恢复原文+语种；新增「最近字幕回看（缓冲）」面板 + `/api/ocrtl-lt?recent=20`（只读 TXT 尾部+DB 语种，显示最近 20 条时间/语种/译文/原文，不抓 LT 窗口、未加路由）。
 - 474/475 性能与缺陷复查（2026-12-22 晚，DEV-NOTES 476 / ISSUES M-20261222-04）：修快节奏在 `showOriginal=false` 时误把未翻译原文兜底进译文批次（现在仅开启原文时兜底）；`readLanguageMap` 由每次 WAL 变化重查 600 行/重建 1200 键(5.7–10ms)改为按 `id>lastId` 增量并入(1.23ms/新行)，首载/DB 变小/`max(id)<lastId`(清空历史 id 回退)才全量、锁库保留旧映射；`recentTranscriptEntries` 加 8-key 缓存(文件 size/mtime+DB/WAL sig+limit+lang)+64KB→256KB 尾读回落→未变化命中 5.83→0.91ms、回看接口热 7–10→3.0–3.6ms；`displayOpts` 仅 showLang 时读 asr hint；无新增轮询。160 组随机模糊+增量/全量映射对比(1771 键 0 失配)通过。
-- v1.4.9「同频」封版（2026-12-25，DEV-NOTES 477 / ISSUES M-20261225-01、02）：当前主力机 VB-CABLE 完整 core smoke **26 PASS / 0 FAIL**；`ws` overrides 8.23.4 / `semver` 7.8.6，npm audit 0 漏洞；修复 `make-market.js` 用 tar 写中文文件名丢 UTF-8 标志、`make-dist` 插件备份未排 camera-path/文档白名单写死、`listTranscriptFiles` 显式目录为空回落自动发现污染听写；重建官方市场 5 包（含 friend-welcome 1.4.0）与插件更新包；刷新安全基线；版本号/说明/历史/README/使用说明同步。**release-audit 最终 AUDIT PASS**（`审计报告-AUDIT-20261225-151534.txt`）：自测 12/12、常规门禁 15/0、隔离冒烟 12/0、Lite/Desktop 解包验收各 15/0（backend 208/0 与 206/0/2；plugin-behavior 165/0；capture-host 26/0/1）、市场 5 包与插件 3 包审计 PASS。产物 Desktop 225.44MB / Lite 9.13MB，SHA256 已在 `docs/RELEASE-ASSETS.json` 与 `dist\公开版\SHA256SUMS-v1.4.9.txt` 追记。
+- v1.4.9「同频」封版（2026-12-25，DEV-NOTES 477 / ISSUES M-20261225-01、02）：当前主力机 VB-CABLE 完整 core smoke **26 PASS / 0 FAIL**；`ws` overrides 8.23.4 / `semver` 7.8.6，npm audit 0 漏洞；修复 `make-market.js` 用 tar 写中文文件名丢 UTF-8 标志、`make-dist` 插件备份未排 camera-path/文档白名单写死、`listTranscriptFiles` 显式目录为空回落自动发现污染听写；重建官方市场 5 包（含 friend-welcome 1.4.0）与插件更新包；刷新安全基线；版本号/说明/历史/README/使用说明同步。**release-audit 最终 AUDIT PASS**（`审计报告-AUDIT-20261225-152304.txt`）：自测 12/12、常规门禁 15/0、隔离冒烟 12/0、Lite/Desktop 解包验收各 15/0（backend 208/0 与 206/0/2；plugin-behavior 165/0；capture-host 26/0/1）、市场 5 包与插件 3 包审计 PASS。产物 Desktop 225.44MB / Lite 9.13MB，SHA256 已在 `docs/RELEASE-ASSETS.json` 与 `dist\公开版\SHA256SUMS-v1.4.9.txt` 追记。
 
 ## 1. 已完成功能
 
@@ -74,7 +74,7 @@
 
 ## 3. 已知限制 / 风险
 
-- v1.4.9「同频」已完成本地打包 / release-audit / 市场包重建（详见 DEV-NOTES 477 与根目录本次审计报告）；GitHub Release 仍需作者账号上传。旧 `dist/公开版` 的 1.4.8 包已在 make-dist 开跑时清理，仅保留本版产物。
+- v1.4.9「同频」已完成本地打包 / release-audit / 市场包重建（详见 DEV-NOTES 477 与根目录本次审计报告）；GitHub Release v1.4.9（id `497069739`，latest/非预发布）已发布，3 资产均 uploaded 且 digest 与本地一致。旧 `dist/公开版` 的 1.4.8 包已在 make-dist 开跑时清理，仅保留本版产物。
 - 端到端 <100ms 未正式达标；CABLE 往返约 100–126ms，VRChat 内端到端未重新验收。
 - 2026-12-25 主力机已用 VB-CABLE 跑完 `mixer-core-smoke`：**26 PASS / 0 FAIL**（含 live multi-custom 与 cue fallback）；VRChat 内端到端 <100ms 与预设/duck/Cue 听感仍待用户实机确认。
 - 本机 `config.json` 迁移后的 mixer 设备仍是主力机名称（`CABLE Input`、`Front Mic (Realtek USB Audio)`、`Realtek USB Audio`），本机设备列表里没有这些；实机混音前需在混音台界面重选本机设备（可用 VoiceMeeter VAIO，或先安装 VB-CABLE）。
@@ -94,9 +94,10 @@
 
 ## 4. 下次优先做
 
-1. 将 `dist\公开版` 的 v1.4.9 两份 zip 与 `SHA256SUMS-v1.4.9.txt` 上传 GitHub Release（本会话完成本地打包/审计，不代替作者登录）；上传后以 Release 资产 digest 复核 `docs/RELEASE-ASSETS.json`。
+1. 收集 v1.4.9 发布后的用户反馈；Release/资产已上传且 digest 与 `docs/RELEASE-ASSETS.json` 一致，发布后不要移动 tag 或替换资产（事故才走新补丁版）。
 2. 在 VRChat 内做混音台端到端 <100ms 验收与人工听感验收：预设增益/duck、Cue 麦克风回避；确认无误再把功能卡从 BUILD 收口。
 3. 1.5.0「月光」按主题卡继续规划/开发（本版是 1.4.x 功能版，未占用 1.5.0）。
+4. 待用户确认发布凭据方式（本轮使用 GCM 凭据与既有 PROCESS-03 §2 否决记录冲突，见 DEV-NOTES 477 第 9 条）。
 
 ## 5. 关键入口
 
