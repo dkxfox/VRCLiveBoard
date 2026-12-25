@@ -31,7 +31,7 @@
 - 现象: `dep-audit` 报 2 高 1 中（ws/semver）与 `smtc.py` 哈希偏离；`surface-scan` 报 `vb-audio.com`、端口 1234、mixer-manager/vrcstatus 的 child_process/spawn/fs.rmSync/execFile 未入基线；GPLUG 报 friend-welcome 更新包停在 1.3.4；`market/index.json` 的 friend-welcome 仍是 1.3.4；`pack-audit --plugin-pack` 实测 4 个旧市场包含无 UTF-8 标志的中文文件名、解压时报损坏；2026-12-17 笔记本 core smoke 有 2 项设备用例 SKIP。
 - 根因: ws 8.21.3 命中 GHSA-37g9-w4hg-h9qr，semver 7.8.5 命中 GHSA-rfgr-cjwv-66j6；`make-market.js` 调 Windows `tar.exe` 把中文文件名按本机代码页写入且未设 UTF-8 标志；安全基线自 12-18 后未随新攻击面重刷；`smtc.py` 在 a337198（11-30 过滤 app URL/非播放会话）后未更新供应链哈希；12-17 的笔记本没有 VB-CABLE。
 - 改动: `package.json` overrides ws→8.23.4 + `npm audit fix` 更新 semver 7.8.6；`scripts/make-market.js` 改用 .NET ZipFile（同 make-dist）+ `fix-zip-sep.js` 并自审产物、排除项保持 pack-exclude；重建 5 个当前官方市场包与 `dist/插件更新包/friend-welcome-1.4.0.zip`（移除旧 1.3.4）；`release-audit.ps1` 增审市场目录当前引用包；`make-dist.ps1` 修复插件备份未按 pack-exclude 整目录排除（camera-path 曾漏进 `官方可选插件`）与 Prune-Docs 未读 pack-exclude.docsWhitelist（漏发 API-MIXER/LOCAL-VISION）；`pack-exclude.json` 增排除 Thumbs.db/desktop.ini；`SECURITY-BASELINE.json` 人工复核后重刷 surface/supplyChain/zipVolumes；恢复被移到 `_removed-plugins` 且与 HEAD 字节一致的三套 conflict-test 开发夹具，并在 `.gitignore` 忽略回收目录；`THIRD-PARTY.md` 登记 ws/semver；版本/说明/history/README/使用说明等同步到 v1.4.9。
-- 验证: 主力机 `mixer-core-smoke` **26 PASS / 0 FAIL**；npm audit **0 漏洞**；`dep-audit`、`surface-scan` 归零；新市场 5 包与插件更新包 `pack-audit --plugin-pack` 全 PASS；release-audit 最终结果见 DEV-NOTES 477 与本次审计报告。
+- 验证: 主力机 `mixer-core-smoke` **26 PASS / 0 FAIL**；npm audit **0 漏洞**；`dep-audit`、`surface-scan` 归零；新市场 5 包与插件更新包 `pack-audit --plugin-pack` 全 PASS；最终 `release-audit`（`审计报告-AUDIT-20261225-151534.txt`）**AUDIT PASS**：自测 12/12、门禁 15/0、Lite/Desktop 解包验收各 15/0（backend 208/0 与 206/0/2，plugin-behavior 165/0，capture-host 26/0/1）。
 - 残余: GitHub Release 上传需作者账号；VRChat 内 <100ms 端到端与预设/duck/Cue 听感仍待人工验收（功能卡保持 BUILD）。
 - 关联: DEV-NOTES 477；`package.json` / `package-lock.json` / `scripts/make-market.js` / `scripts/checks/release-audit.ps1` / `market/*` / `docs/SECURITY-BASELINE.json`。
 
@@ -42,7 +42,7 @@
 - 复现: 机器 Downloads/本地安装有另一套 LiveTranslate 的 daily 原文；显式 `transcriptsDir` 指向 `rootTr/data/transcripts`，其 settings 为 `transcript_content: translation`，目录内只放纯译文 daily TXT；`Dictation.warmup()` 应不可用但实际 available=true。测试中 fake LOCALAPPDATA 放一份 both TXT 的确定性版本同样可复现。
 - 根因: `src/livetranslate-compat.js` `listTranscriptFiles` 先按显式目录+settings 过滤(daily 在 translation 模式被过滤、files 为空)，随后 `!o.noAuto` 的自动发现只因 files 为空就追加默认安装/下载目录，读到另一套 LiveTranslate 的原文；与“transcriptsDir 显式存在时只认它”的契约冲突。
 - 改动: `listTranscriptFiles` 增加 `explicitDirExists`，显式目录存在时完全跳过自动发现（即使当前无匹配文件）；`plugin-behavior` 增加确定性回归断言：假 LOCALAPPDATA 的 both TXT 不得被显式仅译文目录读到。
-- 验证: `node scripts/checks/plugin-behavior.js` **165 PASS / 0 FAIL**（原 164/0；本轮修复前 163/1）；重打并重审结果见 DEV-NOTES 477。
+- 验证: `node scripts/checks/plugin-behavior.js` **165 PASS / 0 FAIL**（原 164/0；本轮修复前 163/1）；修复后重打并重审：`审计报告-AUDIT-20261225-151534.txt` **AUDIT PASS**，两份包内脚本与隔离复跑 plugin-behavior 均 165/0。
 - 残余: 显式目录是否存在的判断用 `_isDir`；目录不存在时仍按原设计自动发现。
 - 关联: DEV-NOTES 477；`src/livetranslate-compat.js` / `scripts/checks/plugin-behavior.js`。
 

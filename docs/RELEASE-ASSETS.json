@@ -1,7 +1,20 @@
 {
   "说明": "发布产物清单(经 jsDelivr/raw 分发给客户端): GitHub 的 releases/download 直链在国内常被重置, 所以校验和放这里。每次发布后由发布流程追记(docs/ 内的提交不影响包与提交绑定的审计口径)。**2026-09-27 补记**: 1.4.4 发布时漏了这一步, 客户端读本文件只能看到 1.4.3 —— 本次一并补上 1.4.4 与 1.4.5(校验和取自 GitHub Release 资产的公开 digest, 已与本地 SHA256SUMS 核对); release-audit 第 7 步现在会对「本版是否已追记」给 WARN。",
-  "updatedAt": "2026-10-30",
+  "updatedAt": "2026-12-25",
   "versions": {
+    "1.4.9": {
+      "date": "2026-12-25",
+      "self-contained": {
+        "name": "VRCLiveBoard-Desktop-SelfContained-v1.4.9.zip",
+        "bytes": 236386039,
+        "sha256": "fe301d11dcb83150fb6c5b08191376549e86bd7c97e5526597a55aea2c16a4b4"
+      },
+      "lite": {
+        "name": "VRCLiveBoard-Lite-RequiresNode-v1.4.9.zip",
+        "bytes": 9574674,
+        "sha256": "c67bfb2c0da7edfad957af18cb13e75c0d1e58022f9d56203a2d1b73242c8efe"
+      }
+    },
     "1.4.8": {
       "date": "2026-10-30",
       "self-contained": {
