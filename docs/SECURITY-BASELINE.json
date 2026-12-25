@@ -81,11 +81,11 @@
     "asOf": "v1.4.9「同频」(2026-12-25, 人工复核后更新): Desktop 1586 -> 1363 条目 / 281.44 -> 225.43 MB; Lite 209 -> 226 条目 / 8.99 -> 9.13 MB。Desktop 减少主要来自退役 tesseract 依赖残留在 node_modules 的 242 个文件(压缩约 -56MB) 与误带的 Thumbs.db/空备份目录, 新增混音台/兼容层等源码、API-MIXER/LOCAL-VISION 文档与本地视觉测试图; 官方插件仅 5 个(不含 camera-path/conflict-test), Lite 正确排除彩蛋视频; 两包 pack-audit 机密扫描 CLEAN、无 .bak、UTF-8 名完整。",
     "Lite-RequiresNode": {
       "entries": 226,
-      "bytes": 9573797
+      "bytes": 9574674
     },
     "Desktop-SelfContained": {
       "entries": 1363,
-      "bytes": 236385161
+      "bytes": 236386039
     }
   },
   "supplyChain": {
