@@ -36,6 +36,8 @@
     "config.json",
     "config.json.bak",
     "*.bak",
+    "Thumbs.db",
+    "desktop.ini",
     ".ocr-tmp.png",
     ".ocr-preview.png",
     "dev-unlocker.js",

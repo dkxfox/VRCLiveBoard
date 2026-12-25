@@ -119,11 +119,17 @@ function Copy-OfficialPlugins($stageDir) {
   $n = 0
   foreach ($d in @(Get-ChildItem (Join-Path $p 'plugins') -Directory)) {
     if ($d.Name -like 'conflict-test*') { continue }   # 开发自测夹具(全权限 + 冲突演示), 不进包(2026-09-11 审计 H2; 2026-09-27 改为前缀匹配, 覆盖 conflict-test / -b / -dep)
+    $rel = 'plugins\' + $d.Name
+    # 整目录被 pack-exclude 排除的插件(如实验插件 camera-path)不允许从“官方可选插件”恢复备份漏进包
+    $wholeExcluded = $false
+    foreach ($x in @($pe.dirs)) {
+      if (([string]$x).Replace('/', '\').TrimEnd('\') -ieq $rel) { $wholeExcluded = $true; break }
+    }
+    if ($wholeExcluded) { Write-Output ('official plugin backups: skip excluded ' + $d.Name); continue }
     # 2026-09-25 audit fix: the restore-backup must honour pack-exclude too. The main copy skipped
     # plugins/<id>/test, but this backup used a plain recursive robocopy, so dev-only test files
     # (fake server + child_process usage) shipped inside the backup (measured in the 1.4.4 build:
     # 11 files under <backup>/bilibili-live/test). Exclude the same entries here.
-    $rel = 'plugins\' + $d.Name
     $plugXd = @()
     foreach ($x in @($pe.dirs)) {
       $xs = ([string]$x).Replace('/', '\')
@@ -155,7 +161,8 @@ function Get-ZipNames($zipPath) {
 # docs 白名单(M-20260911-46): 只发对外文档; 内部流程/基线文件不进包
 # (审计指出"黑名单式排除必然越用越漏", 所以 docs/ 用白名单: 清单外的文件与目录一律删掉)
 function Prune-Docs($dir) {
-  $keep = @('DEV-NOTES.md','GLOSSARY.md','PLUGIN-DEV.md','LIVETRANSLATE.md','RESEARCH.md')
+  $keep = @($pe.docsWhitelist)
+  if (-not $keep -or $keep.Count -eq 0) { throw 'pack-exclude.docsWhitelist is empty' }
   $dd = Join-Path $dir 'docs'
   if (-not (Test-Path $dd)) { return }
   Get-ChildItem $dd -File -ErrorAction SilentlyContinue | Where-Object { $keep -notcontains $_.Name } | Remove-Item -Force -ErrorAction SilentlyContinue
