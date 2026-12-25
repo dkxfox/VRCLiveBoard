@@ -54,6 +54,16 @@ for (const spec of SPECS) {
 }
 
 const upstreamCommit = fs.readFileSync(path.join(SRC, 'UPSTREAM-COMMIT.txt'), 'utf8').trim();
+// 「月面反射路径」悬停时才显现的源码：左右天线各对应 LM / CM 的 S-BAND ANTENNA 例程（R05）。
+function hiddenExcerpt(source, file, label, ranges) {
+  const filePath = path.join(SRC, source, file);
+  const src = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+  const lines = [];
+  for (const [from, to] of ranges) {
+    for (let i = from - 1; i < to; i++) lines.push(src[i].replace(/\t/g, '    ').replace(/\s+$/, ''));
+  }
+  return { source, file, label, ranges, lines };
+}
 const data = {
   schema: 1,
   title: 'APOLLO 11 · AGC SOURCE',
@@ -61,6 +71,10 @@ const data = {
   upstreamCommit: upstreamCommit,
   license: 'Public Domain Mark 1.0',
   note: 'Verbatim excerpts from the Apollo 11 Guidance Computer transcriptions. Tabs expanded to four spaces; no other text changes.',
+  hidden: {
+    left: hiddenExcerpt('Luminary099', 'S-BAND_ANTENNA_FOR_LM.agc', 'R05 · S-BAND ANTENNA FOR LM', [[38, 39], [46, 46]]),
+    right: hiddenExcerpt('Comanche055', 'S-BAND_ANTENNA_FOR_CM.agc', 'R05 · S-BAND ANTENNA FOR CM', [[32, 32], [41, 42]])
+  },
   streams: Object.keys(streams).map(function (k) { return streams[k]; })
 };
 const allHashes = [];

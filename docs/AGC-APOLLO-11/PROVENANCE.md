@@ -17,6 +17,6 @@
 
 ## 背景动效取样
 
-`scripts/dev/build-agc-bg.js` 从这里读取 **17 个连续片段 / 302 行**（10 个 Luminary099、7 个 Comanche055），生成 `src/web/public/agc-bg-data.js`；数据里保留每个片段的源文件名与起止行号。背景由 `src/web/public/fx.js` 在 2D canvas 上绘制，运行时不联网、不执行任何 AGC 代码。
+`scripts/dev/build-agc-bg.js` 从这里读取 **17 个连续片段 / 302 行**（10 个 Luminary099、7 个 Comanche055），生成 `src/web/public/agc-bg-data.js`；数据里保留每个片段的源文件名与起止行号。第二轮「月面反射」另取两条仅悬停在反射路径上时才显示的 S-BAND ANTENNA (R05) 摘录：`Luminary099/S-BAND_ANTENNA_FOR_LM.agc` 行 38-39、46 与 `Comanche055/S-BAND_ANTENNA_FOR_CM.agc` 行 32、41-42（含 `# V 64 E GETS US HERE`）。背景由 `src/web/public/fx.js` 在 2D canvas 上绘制，运行时不联网、不执行任何 AGC 代码。
 
-本目录仅用于开发追溯：`make-dist` 的 docs 白名单不会把它打进发布包；打包进包的是约 21 KB 的运行时摘录数据。
+本目录仅用于开发追溯：`make-dist` 的 docs 白名单不会把它打进发布包；打包进包的是约 22.5 KB 的运行时摘录数据与约 192 KB 的月面亮度遮罩 `src/web/public/agc-moon-mask.png`（月照来源/许可见 `docs/THIRD-PARTY.md` 与 `docs/FEATURES/F-20261225-01-AGC源码背景.md`）。

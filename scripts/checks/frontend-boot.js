@@ -45,7 +45,7 @@ function el(tag) {
     querySelector(sel) { if (!e._qs) e._qs = {}; if (!e._qs[sel]) e._qs[sel] = el('div'); return e._qs[sel]; },
     querySelectorAll() { return []; },
     focus() {}, blur() {}, click() {}, contains() { return false; },
-    // canvas 2D 上下文桩: fx.js(星空背景)会同步调用一些 ctx 方法, 返回 null 会误报
+    // canvas 2D 上下文桩: fx.js(AGC 源码月面背景)会同步调用一些 ctx 方法, 返回 null 会误报
     getContext() { return { canvas: e, globalAlpha: 1, globalCompositeOperation: '', fillStyle: '', strokeStyle: '', lineWidth: 1, shadowBlur: 0, shadowColor: '', filter: '',
       clearRect() {}, fillRect() {}, beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {}, fill() {}, arc() {}, ellipse() {},
       save() {}, restore() {}, translate() {}, scale() {}, rotate() {}, setTransform() {}, drawImage() {},
@@ -646,6 +646,25 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     if (rIdx.indexOf('<script src="/agc-bg-data.js"></script><script src="/fx.js"></script>') < 0) problems.push('index.html 未在 fx.js 前加载 agc-bg-data.js');
     if (rFx.indexOf('window.__VRCB_AGC_BG') < 0 || rFx.indexOf('fillText(') < 0 || rFx.indexOf('boostUntil?60:240') < 0) problems.push('fx.js 未使用 AGC 数据绘制或缺少 4fps/15fps 节流');
     if (rFx.indexOf('prefers-reduced-motion') < 0 || rFx.indexOf('document.hidden') < 0) problems.push('AGC 背景缺少 reduced-motion / 隐藏页暂停');
+    // 1.5「月光」月面反射构图: 月面遮罩来自用户提供的 CC BY-SA 3.0 月球照片; 源码悬停彩蛋必须与归档原文逐行一致
+    try {
+      const moonMaskStat = fs.statSync(path.join(PUB, 'agc-moon-mask.png'));
+      const moonMaskHead = fs.readFileSync(path.join(PUB, 'agc-moon-mask.png')).subarray(0, 24);
+      if (moonMaskHead.readUInt32BE(16) !== 512 || moonMaskHead.readUInt32BE(20) !== 512 || moonMaskStat.size > 260000) problems.push('agc-moon-mask.png 必须是从 FullMoon2010.jpg 派生的 <=260KB / 512px 月面遮罩');
+      const aHid = agcBg && agcBg.hidden;
+      if (!aHid || !aHid.left || !aHid.right) problems.push('AGC 背景缺少月面反射路径的隐藏源码摘录');
+      else for (const side of ['left', 'right']) {
+        const hd = aHid[side]; const want = [];
+        for (const [from, to] of hd.ranges) {
+          const src = fs.readFileSync(path.join(ROOT, 'docs', 'AGC-APOLLO-11', hd.source, hd.file), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
+          for (let i = from - 1; i < to; i++) want.push(src[i].replace(/\t/g, '    ').replace(/\s+$/, ''));
+        }
+        if (JSON.stringify(want) !== JSON.stringify(hd.lines)) problems.push('AGC 隐藏源码摘录与归档原文不一致: ' + hd.source + '/' + hd.file);
+      }
+      if (!aHid || !aHid.left || !aHid.right || !aHid.left.lines.join('\n').includes('S-BAND ANTENNA') || !aHid.right.lines.join('\n').includes('V 64 E GETS US HERE')) problems.push('AGC 隐藏源码摘录缺少 LM/CM S-BAND ANTENNA R05 的关键原文');
+      if (rFx.indexOf('agc-moon-mask.png') < 0 || rFx.indexOf('S-BAND ANTENNA') < 0 || rFx.indexOf("addEventListener('mousemove'") < 0 || rFx.indexOf('__fxMetrics') < 0) problems.push('fx.js 未用月面遮罩/月面反射路径/路径悬停隐藏源码的契约');
+      if (rIdx.indexOf('id="emeCode"') < 0 || rIdx.indexOf('id="emeCodeText"') < 0 || rIdx.indexOf('#emeCode[hidden]{display:none}') < 0) problems.push('index.html 缺少月面反射路径的隐藏源码悬停浮层');
+    } catch (e) { problems.push('月面遮罩/隐藏源码断言异常: ' + e.message); }
   } catch (e) { problems.push('性能回归约束断言异常: ' + e.message); }
 
   // LiveTranslate v1.0.2 适配约束(2026-12-22): 新数据目录/按天 TXT/状态读取必须走统一兼容层, 下载按钮指向 GitHub Releases.

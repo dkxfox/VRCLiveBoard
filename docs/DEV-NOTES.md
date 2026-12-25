@@ -10,9 +10,9 @@
 ## 1. 项目现状(2026-12-25; v1.4.9「同频」已发布；main 含未发布 1.5 背景动效)
 
 - 最新版本: **v1.4.9「同频」功能版**(2026-12-25 封版；本地产物与 release-audit 见 477)；上一公开版 **v1.4.8「补漏」EA**(2026-10-30，发布点 `04755fd`)。
-- 当前开发窗口: 条目 **349–479**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477；1.5 AGC 源码背景见 479**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
-- 发布状态: **GitHub Release v1.4.9 已发布**(2026-12-25 15:42 +08，Release id `497069739`，非预发布/已设为 latest；tag 指向 `1fe4168`)。**1.5 的 AGC 登月源码背景动效已在 main 落地、未发布**(`docs/FEATURES/F-20261225-01-AGC源码背景.md`；待用户视觉确认)。当前待办: VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收；1.5 背景视觉确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
+- 当前开发窗口: 条目 **349–480**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477；1.5 AGC 源码背景首版见 479，按用户手绘重做为月面反射见 480**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
+- 发布状态: **GitHub Release v1.4.9 已发布**(2026-12-25 15:42 +08，Release id `497069739`，非预发布/已设为 latest；tag 指向 `1fe4168`)。**1.5 的 AGC 源码月面反射背景动效已在 main 落地、未发布**(`docs/FEATURES/F-20261225-01-AGC源码背景.md`；待用户视觉确认)。当前待办: VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收；1.5 背景视觉确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机(2026-12-25 主力机 ROG_STRIX): 系统 Node v24.19.0 / npm 11.17.0 可用; VB-CABLE 已安装, core smoke 26/0。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
 - 项目: VRCLiveBoard —— VRChat OSC 工具, 把电脑状态/正在播放的媒体/公告板/翻译字幕显示到玩家头顶聊天框; 另有 VR 覆盖层键盘、相机运镜等开发工具/插件。
@@ -1512,6 +1512,20 @@
 - 未完成 / 风险: ① 用户尚未看实机/截图确认视觉审美（“就用这个做背景”已按要求做，但 1.5 整体主题仍待用户拍板）；② 性能数据是 headless Edge，非完整 Electron 真机；1.5 发布前需在目标机再测；③ 目前只改背景 `fx.js`，不改启动动画/彩蛋；若 1.5 要把其改得更“登月”，另立切片；④ 1.4.9 的发布包不含此变更（不重打/不重传）。
 - 关联: `src/web/public/fx.js` / `agc-bg-data.js` / `theme.js` / `index.html`、`scripts/dev/build-agc-bg.js`、`scripts/checks/frontend-boot.js`、`docs/FEATURES/F-20261225-01-AGC源码背景.md`、`docs/AGC-APOLLO-11/PROVENANCE.md`、`docs/THIRD-PARTY.md`。
 
+> 后续：用户随即发来手绘参考，要求改成月面反射构图；480 重做。旧版同名截图文件已由新版替换，历史图见 commit `b078a68` 的 `docs/FEATURES/assets/`。
+
+## 480. 1.5「月光」背景重做: AGC 源码月面反射(EME) — 代码月亮 / 双天线 / 悬停隐秘源码(2026-12-25)
+- 用户第二轮（带手绘图，图上画了满月和两根指月的黄色天线标注「画个天线指向月球」）: 「这个版本的主题之所以叫月光，是因为无线电里有一种通讯方式是月面反射，用这些代码绘制出来一个满月的样子，然后下面再绘制用两个天线对着这个月亮，接着有一条虚拟的反射路线相对高亮的显示。只不过这些代码是阿波罗11的源代码，这是人类历史上另一个关于月亮的重大时刻。……代码滚动绘制出来超级月亮和两个天线，鼠标移动到虚拟的通讯路径上时会高亮显示看不见的那一小段代码。月亮也不用完全是正圆的全月，适当显示一定范围能知道是个月亮就行。这张超级月亮的照片已经在项目文件夹里了。」
+- 重做边界: 仍只是控制台背景 `fx.js` 动效，不执行/模拟 AGC、不新增配置/API/权限、不改聊天框/主题皮肤/1.4.9 release；仍为 main 上未发布的 1.5 开发内容，未改版本号。
+- 月照来源与许可: 用户把 `FullMoon2010.jpg`（2580×2452）放在项目根目录；经 Wikimedia Commons 同名文件核对，摄影 **Gregory H. Revera**，**CC BY-SA 3.0 Unported**（不是公版/PD；署名 + 相同方式共享，裁剪/缩放/遮罩改编需注明）。已将原图归档到 `docs/FEATURES/assets/FullMoon2010.jpg`（docs 不随包）；新脚本 `scripts/dev/build-moon-mask.py` 用 Pillow+numpy 裁 2200×2200→512×512，阈值描月形 + 原图亮度→alpha（γ1.28、底 0.12，突出月海/高地），生成 `src/web/public/agc-moon-mask.png`（196,351 bytes，随包）。`docs/THIRD-PARTY.md`、`docs/ASSET-PROVENANCE.json` 已登记 CC BY-SA 3.0 与来源；画布右下角固定 `MOON PHOTO: GREGORY H. REVERA · CC BY-SA 3.0 · ADAPTED`。
+- 数据补充: `build-agc-bg.js` 增 `hidden.left/right`：左=`Luminary099/S-BAND_ANTENNA_FOR_LM.agc` 行 38-39、46（S-BAND ANTENNA R05 / YAW... / V 64 E），右=`Comanche055/S-BAND_ANTENNA_FOR_CM.agc` 行 32、41-42（含 `SBANDANT TC BANKCALL # V 64 E GETS US HERE`）；`agc-bg-data.js` 现 22,536 bytes。门禁逐行对照归档原文，保证真实。
+- 新视觉（`fx.js` 重写，约 259 行）: ① 月面圆半径 `min(25%W,36%H)`（1920×1080 画布 1190×669 时 R=241、圆心 595,255；CSS 直径约 778px，比首版更大更明显）；用月照亮度 alpha 遮罩裁出的代码纹理在月面内以 6.4 canvas-px/s 上行，照片亮度只做 alpha 塑形 + 15% 很淡的 wash，源码仍是主要纹理；月缘有极细银线、月亮外圈柔光。② 下方两根天线：左右中心 x=13%/87%W、y=80%H、到 y≈95%H 落地；月牙碗＋椭圆碗口＋馈源三脚（细线描出可读轮廓），碗身/桁架三角形由真实 AGC 源码纹理填充；左/右标签 `EME 01 / LUMINARY 099`、`EME 02 / COMANCHE 055`。③ 两馈源→月面反射点 `(595,409)` 组成金色 V 条，三层柔光+亮芯+流动短虚线+约 7.5s 一圈的 L→R 信号点+反射点呼吸环；默认即相对高亮。④ `mousemove` 命中路径（约17.7 CSS px）时整条和所在单腿更亮，`#emeCode` tooltip（fixed z2 pointer-events none，在鼠标右上并夹紧视口）显示对应一侧的 3 行 S-BAND 摘录；离开/关动效/失焦隐藏。数组布局用真实 `window.__fxMetrics`（只有只读诊断）暴露 `moonReady/hoverLeg/apex/leftFeed/rightFeed/hitR/drawMs`；继续无 rAF，闲置 4fps/指针 15fps，blur 停表、hidden/no-anim/reduced-motion 清屏。`theme.js` 现有 `__fxRestart` 经 `start()` 重读色并重建已着色代码 tile（按 `pal.key`）。
+- 性能优化: 首测（1920×1080 headless Edge `--disable-gpu`，20s）5.47% 单核；把 moonGlow 从整屏收窄到 1.55R 包围盒、把调色烘进 tile 去掉每帧 source-in、把照片 wash 合入 moonBuf 后降到 **4.16%** 单核；同轮 no-anim **1.00%** 单核（净增约 **3.16%** 单核，约 2.33ms/tick 内部绘制：moon 1.81、ants 0.40、path 0.04、labels 0.04、glow 0.02）。仍是 headless Edge 进程组、非 Electron 真机；1.5 发布前需复测。无新 rAF。
+- 验证（隔离 `smoke.ps1 -Port 19281 -KeepTemp` + headless Edge CDP；未碰用户端口/实例）: 1920×1080 真实页面 `moonReady=true`，canvas 非透明像素约 394,260；`Input.dispatchMouseEvent` 到左腿中点 (647.98,749.75) → `hoverLeg=1`、tooltip 显示 LM S-BAND 3 行（含 `V 64 E`）；右腿中点 (1272.02,749.75) → `hoverLeg=2`、显示 CM S-BAND（含 `# V 64 E GETS US HERE`）；移开→0/隐藏。11/11 布尔断言全 true（初始隐藏/两腿显示/移开隐藏/toggle off 清屏、on 恢复/blur 两次 hash 同冻结/focus 恢复/reduced-motion 清屏/恢复）。主题切换画布非透明像素均色 blue `[199,215,238]`→amber `[245,223,179]`→blue 恢复 `[199,215,238]`。1440×900 blue 实页也通过；截图存 `docs/FEATURES/assets/agc-bg-blue-{1920,1440}.png`、`agc-bg-amber-1920.png`、`agc-bg-hover-left-1920.png`、`agc-bg-hover-right-1920.png`、`agc-bg-scene-1920.png`（隐藏 UI 设计验收图）。
+- 门禁改动: `frontend-boot.js` 增月面遮罩 512×512/≤260KB 存在性、hidden 源码按 ranges 逐行对照原文、关键 LM/CM 原句、`fx.js` 的月照/悬停契约、`index.html` 的 `#emeCode` 浮层与 CSS 断言；旧 AGC 数据/速率/降级断言保留。`docs/FEATURES/F-20261225-01-AGC源码背景.md` 已更新第二轮需求/契约/验收；`docs/THIRD-PARTY.md`、`docs/ASSET-PROVENANCE.json`、`docs/AGC-APOLLO-11/PROVENANCE.md` 同步。收尾: 提交前 allow-dirty `run-gates.ps1 -Smoke` 15 PASS/1 FAIL（仅 GSYNC 有未跟踪文件），`feature-accept` 15/0；提交后干净树 `run-gates.ps1 -Smoke` 16 PASS/0 FAIL，工作区干净并已同步 origin main。
+- 风险/未决: ① 仍是用户视觉确认前的 BUILD；② 月照为 CC BY-SA 3.0，不是公版，已按署名/相同方式共享要求落库并在画布署名；若 1.5 要求闭源专有且不想让派生遮罩按 CC BY-SA 共享，需改用 NASA 公版月照另行生成遮罩（本轮按用户“就用这张”执行，未擅自换图）；③ 性能仅 headless Edge 软件渲染，实际 Electron 目标机仍需 1.5 发布前复测；④ 月照 2.14MB 原图只在 docs，运行时只发 192KB 遮罩（仍比首版 21KB 数据大；体积增长已登记）；⑤ 1.4.9 release 不含此变更，不重打/不重传。
+- 关联: `src/web/public/fx.js` / `agc-moon-mask.png` / `agc-bg-data.js` / `index.html`、`scripts/dev/build-agc-bg.js` / `build-moon-mask.py`、`scripts/checks/frontend-boot.js`、`docs/FEATURES/F-20261225-01-AGC源码背景.md`。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1654,5 +1668,6 @@
 | 477 | 2026-12-25 | v1.4.9「同频」发布准备: VB-CABLE 完整回归、依赖/市场包修复与安全基线重刷 |
 | 478 | 2026-12-25 | 本机 LiveTranslate 升级安装到 v1.0.2: Setup 安装 + 旧设置/字幕迁移 + 新 ASR 模型下载校验 |
 | 479 | 2026-12-25 | 1.5 背景动效改版: Apollo 11 AGC 登月源码作为「月光」背景 |
+| 480 | 2026-12-25 | 1.5「月光」背景重做: AGC 源码月面反射(EME) — 代码月亮 / 双天线 / 悬停隐秘源码 |
 
 <!-- DEV-NOTES-INDEX:END -->
