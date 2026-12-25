@@ -530,10 +530,13 @@ async function settle() { for (let i = 0; i < 30; i++) await new Promise(functio
       const laRoot = path.join(laBase, 'LiveTranslate');
       fs.mkdirSync(path.join(laRoot, 'data', 'transcripts'), { recursive: true });
       fs.writeFileSync(path.join(laRoot, 'data', 'user_settings.json'), JSON.stringify(settings), 'utf8');
+      fs.writeFileSync(path.join(laRoot, 'data', 'transcripts', 'livetrans_2026-12-22.txt'), block, 'utf8');
       const oldLa = process.env.LOCALAPPDATA;
       process.env.LOCALAPPDATA = laBase;
       ltc._resetAutoCacheForTest();
       try {
+        const explicitOnly = ltc.listTranscriptFiles({ transcriptsDir: trOnlyDir, kind: 'original', noAuto: false });
+        ok(explicitOnly.length === 0, 'LiveTranslate v1.0.2: 显式字幕目录存在时, 仅译文模式不回落自动发现的其它原文(实得 ' + explicitOnly.length + ' 条)');
         const auto = ltc.loadSettings({ liveTranslateDir: path.join(base, 'does-not-exist') });
         ok(auto.found && auto.layout === 'v1' && auto.root === laRoot, 'LiveTranslate v1.0.2: 配置路径失效时可自动发现 %LOCALAPPDATA%\\LiveTranslate\\data');
       } finally {

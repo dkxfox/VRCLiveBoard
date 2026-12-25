@@ -35,6 +35,17 @@
 - 残余: GitHub Release 上传需作者账号；VRChat 内 <100ms 端到端与预设/duck/Cue 听感仍待人工验收（功能卡保持 BUILD）。
 - 关联: DEV-NOTES 477；`package.json` / `package-lock.json` / `scripts/make-market.js` / `scripts/checks/release-audit.ps1` / `market/*` / `docs/SECURITY-BASELINE.json`。
 
+### M-20261225-02 【S2】LiveTranslate 显式字幕目录在仅译文模式回落自动发现，导致听写误读另一套安装的原文
+- 状态: FIXED
+- 严重度: S2（显式目录隔离失效，听写可能读取用户另一套 LiveTranslate 的原文；发布审计门禁/产物验收因此失败）
+- 来源: 2026-12-25 v1.4.9 release-audit 第一轮（报告 AUDIT-20261225-150407），`plugin-behavior` 在真实机器与两个解包产物内均报 `听写: 仅译文模式不会把译文当原文`。
+- 复现: 机器 Downloads/本地安装有另一套 LiveTranslate 的 daily 原文；显式 `transcriptsDir` 指向 `rootTr/data/transcripts`，其 settings 为 `transcript_content: translation`，目录内只放纯译文 daily TXT；`Dictation.warmup()` 应不可用但实际 available=true。测试中 fake LOCALAPPDATA 放一份 both TXT 的确定性版本同样可复现。
+- 根因: `src/livetranslate-compat.js` `listTranscriptFiles` 先按显式目录+settings 过滤(daily 在 translation 模式被过滤、files 为空)，随后 `!o.noAuto` 的自动发现只因 files 为空就追加默认安装/下载目录，读到另一套 LiveTranslate 的原文；与“transcriptsDir 显式存在时只认它”的契约冲突。
+- 改动: `listTranscriptFiles` 增加 `explicitDirExists`，显式目录存在时完全跳过自动发现（即使当前无匹配文件）；`plugin-behavior` 增加确定性回归断言：假 LOCALAPPDATA 的 both TXT 不得被显式仅译文目录读到。
+- 验证: `node scripts/checks/plugin-behavior.js` **165 PASS / 0 FAIL**（原 164/0；本轮修复前 163/1）；重打并重审结果见 DEV-NOTES 477。
+- 残余: 显式目录是否存在的判断用 `_isDir`；目录不存在时仍按原设计自动发现。
+- 关联: DEV-NOTES 477；`src/livetranslate-compat.js` / `scripts/checks/plugin-behavior.js`。
+
 ## 2026-12-22 依赖更新（已适配；未替代用户完成新版首次配置）
 
 ### M-20261222-01 【S2】LiveTranslate v1.0.2 数据布局与字幕记录格式变更，旧接入失效

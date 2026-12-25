@@ -182,8 +182,9 @@ function listTranscriptFiles(opts) {
   // transcriptsDir 显式指定且存在时, 文件发现只认它(不从 ocrtl.liveTranslateDir 的根再混入另一套字幕);
   // 目录尚不存在(如首次配置前)才退回 liveTranslateDir 的根候选。
   const tdRaw = _norm(o.transcriptsDir);
+  const explicitDirExists = !!(tdRaw && _isDir(tdRaw));
   let explicitDirs = transcriptDirectories(Object.assign({}, o, { noAuto: true }));
-  if (tdRaw && _isDir(tdRaw)) explicitDirs = transcriptDirectories(Object.assign({}, o, { liveTranslateDir: '', noAuto: true }));
+  if (explicitDirExists) explicitDirs = transcriptDirectories(Object.assign({}, o, { liveTranslateDir: '', noAuto: true }));
   function collect(dirs) {
     const files = [];
     for (const dir of dirs) {
@@ -207,8 +208,9 @@ function listTranscriptFiles(opts) {
     return files;
   }
   let files = collect(explicitDirs);
-  // 显式目录里有近 24h 内写过的文件就只用显式目录(测试隔离/用户指定优先); 否则再自动发现默认安装与下载目录。
-  if (!o.noAuto) {
+  // 显式目录存在就只认它(即使里面暂时没有匹配的文件, 例如仅译文模式找原文时);
+  // 只有未显式指定/目录不存在, 才自动发现默认安装与下载目录, 避免混读另一套 LiveTranslate 数据.
+  if (!o.noAuto && !explicitDirExists) {
     const newestExplicit = files.length ? Math.max.apply(null, files.map(function (f) { return f.mtimeMs; })) : 0;
     if (!files.length || Date.now() - newestExplicit > 24 * 3600 * 1000) {
       const autoDirs = transcriptDirectories(o).filter(function (d) { return explicitDirs.indexOf(d) < 0; });
