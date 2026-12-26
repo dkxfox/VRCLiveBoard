@@ -218,15 +218,28 @@ internal static class LiveEngine
                         if (frames >= cue.StartFrame)
                         {
                             cueStarted = true;
-                            bool anyCue = false;
                             foreach (var ct in cue.Tracks)
                             {
-                                if (ct.Done) continue;
+                                if (ct.Revision != ct.AppliedRevision)
+                                {
+                                    ct.AppliedRevision = ct.Revision;
+                                    try
+                                    {
+                                        CloseProvider(ct.Provider);
+                                        long dur2;
+                                        ct.Provider = LoadTrack(ct.Path, out dur2);
+                                        ct.Frames = 0; ct.Done = false; ct.Playing = false; ct.Started = false;
+                                    }
+                                    catch { ct.Done = true; ct.Playing = false; }
+                                }
+                                if (!ct.Enabled || ct.Done) { ct.Playing = false; continue; }
+                                ct.Started = true;
                                 int got = ReadSome(ct.Provider, cueTmp, cueTmp.Length);
                                 if (got < cueTmp.Length && ct.Loop)
                                 {
                                     try
                                     {
+                                        CloseProvider(ct.Provider);
                                         long dur2; ct.Provider = LoadTrack(ct.Path, out dur2);
                                         int extra = 0;
                                         while (got + extra < cueTmp.Length)
@@ -241,12 +254,12 @@ internal static class LiveEngine
                                 }
                                 ct.Frames += Math.Max(0, got / Channels);
                                 for (int ci = 0; ci < got; ci++) cueF[ci] += (float)(cueTmp[ci] * ct.Gain);
-                                if (got < cueTmp.Length && !ct.Loop) ct.Done = true;
-                                anyCue = true;
+                                if (got < cueTmp.Length && !ct.Loop) { ct.Done = true; ct.Playing = false; CloseProvider(ct.Provider); ct.Provider = null; }
+                                else ct.Playing = true;
                             }
-                            bool allDone = true;
-                            foreach (var ct in cue.Tracks) if (!ct.Done) { allDone = false; break; }
-                            if (!anyCue || allDone) cue.Done = true;
+                            bool anyActive = false;
+                            foreach (var ct in cue.Tracks) if (ct.Enabled && !ct.Done) { anyActive = true; break; }
+                            cue.Done = !anyActive;
                             cue.Frames += nf;
                         }
                     }
@@ -488,6 +501,11 @@ internal static class LiveEngine
         public double Gain = 1.0;
         public bool Loop;
         public bool Done;
+        public bool Enabled = true;
+        public bool Playing;
+        public bool Started;
+        public int Revision;
+        public int AppliedRevision;
         public long Frames;
         public long DurationMs;
     }
@@ -517,6 +535,8 @@ internal static class LiveEngine
         private readonly object gate = new object();
         private LiveCue current;
         private string lastId = "";
+        private long lastCommandTicks = 0;
+        private long lastControlTicks = 0;
         private volatile bool loading;
         private volatile string error = "";
 
@@ -533,7 +553,10 @@ internal static class LiveEngine
             try
             {
                 if (string.IsNullOrEmpty(commandPath) || !File.Exists(commandPath)) return;
+                long cmdTicks = File.GetLastWriteTimeUtc(commandPath).Ticks;
+                if (cmdTicks == lastCommandTicks) return;
                 var lines = File.ReadAllLines(commandPath, Encoding.UTF8);
+                lastCommandTicks = cmdTicks;
                 var map = new System.Collections.Generic.Dictionary<string, string>();
                 var fileLines = new System.Collections.Generic.List<string>();
                 foreach (var line in lines)
@@ -590,33 +613,13 @@ internal static class LiveEngine
                     cue.Files = string.Join("|", names.ToArray());
                     cue.DurationFrames = Math.Max(1, (maxMs + cue.LeadFrames * 1000L / Rate) * Rate / 1000L);
                     lock (gate) { current = cue; }
+                    lastControlTicks = 0;
+                    ApplyCueControl();
                 }
                 catch (Exception e) { error = e.Message; lock (gate) { current = null; } }
                 finally { loading = false; }
             }
             catch (Exception e) { error = e.Message; }
-            try
-            {
-                if (!string.IsNullOrEmpty(controlPath) && File.Exists(controlPath))
-                {
-                    var lines = File.ReadAllLines(controlPath, Encoding.UTF8);
-                    var c = Current;
-                    if (c != null)
-                    {
-                        foreach (var line in lines)
-                        {
-                            int eq = line.IndexOf('=');
-                            if (eq <= 0) continue;
-                            string k = line.Substring(0, eq).Trim(), v = line.Substring(eq + 1).Trim();
-                            if (k == "gain") { double g; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g)) c.Gain = Math.Max(0.0, Math.Min(2.0, g)); }
-                            else if (k == "monitor") c.Monitor = v == "1";
-                            else if (k == "duck") c.DuckEnabled = v == "1";
-                            else if (k.StartsWith("track")) { int ti; if (int.TryParse(k.Substring(5), out ti) && ti >= 0 && ti < c.Tracks.Count) { double tg; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out tg)) c.Tracks[ti].Gain = tg <= -60.0 ? 0.0 : Math.Pow(10.0, tg / 20.0); } }
-                        }
-                    }
-                }
-            }
-            catch { }
         }
 
         private void ApplyCueControl()
@@ -624,9 +627,12 @@ internal static class LiveEngine
             try
             {
                 if (string.IsNullOrEmpty(controlPath) || !File.Exists(controlPath)) return;
-                var lines = File.ReadAllLines(controlPath, Encoding.UTF8);
                 var c = Current;
                 if (c == null) return;
+                long stamp = File.GetLastWriteTimeUtc(controlPath).Ticks;
+                if (stamp == lastControlTicks) return;
+                var lines = File.ReadAllLines(controlPath, Encoding.UTF8);
+                lastControlTicks = stamp;
                 foreach (var line in lines)
                 {
                     int eq = line.IndexOf('=');
@@ -635,7 +641,9 @@ internal static class LiveEngine
                     if (k == "gain") { double g; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out g)) c.Gain = Math.Max(0.0, Math.Min(2.0, g)); }
                     else if (k == "monitor") c.Monitor = v == "1";
                     else if (k == "duck") c.DuckEnabled = v == "1";
-                            else if (k.StartsWith("track")) { int ti; if (int.TryParse(k.Substring(5), out ti) && ti >= 0 && ti < c.Tracks.Count) { double tg; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out tg)) c.Tracks[ti].Gain = tg <= -60.0 ? 0.0 : Math.Pow(10.0, tg / 20.0); } }
+                    else if (k.StartsWith("trackon")) { int ti; if (int.TryParse(k.Substring(7), out ti) && ti >= 0 && ti < c.Tracks.Count) c.Tracks[ti].Enabled = v == "1"; }
+                    else if (k.StartsWith("trackrev")) { int ti; if (int.TryParse(k.Substring(8), out ti) && ti >= 0 && ti < c.Tracks.Count) { int rv; if (int.TryParse(v, out rv)) c.Tracks[ti].Revision = rv; } }
+                    else if (k.StartsWith("track")) { int ti; if (int.TryParse(k.Substring(5), out ti) && ti >= 0 && ti < c.Tracks.Count) { double tg; if (double.TryParse(v, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out tg)) c.Tracks[ti].Gain = tg <= -60.0 ? 0.0 : Math.Pow(10.0, tg / 20.0); } }
                 }
             }
             catch { }
@@ -669,7 +677,7 @@ internal static class LiveEngine
                             if (!ct.Loop) tp = Math.Max(0.0, Math.Min(1.0, tp));
                         }
                         if (ct.Done && !ct.Loop) tp = 1.0;
-                        tracksJson.Append("{\"path\":\"").Append(CaptureTest.J(ct.Path)).Append("\",\"durationMs\":").Append(ct.DurationMs).Append(",\"loop\":").Append(ct.Loop ? "true" : "false").Append(",\"done\":").Append(ct.Done ? "true" : "false").Append(",\"progress\":").Append(CaptureTest.F(tp)).Append('}');
+                        tracksJson.Append("{\"path\":\"").Append(CaptureTest.J(ct.Path)).Append("\",\"durationMs\":").Append(ct.DurationMs).Append(",\"loop\":").Append(ct.Loop ? "true" : "false").Append(",\"done\":").Append(ct.Done ? "true" : "false").Append(",\"playing\":").Append(ct.Playing ? "true" : "false").Append(",\"started\":").Append(ct.Started ? "true" : "false").Append(",\"progress\":").Append(CaptureTest.F(tp)).Append('}');
                     }
                 }
                 tracksJson.Append(']');
@@ -712,6 +720,11 @@ internal static class LiveEngine
         }
         for (int i = got; i < count; i++) buf[i] = 0f;
         return got;
+    }
+
+    private static void CloseProvider(ISampleProvider sp)
+    {
+        try { var d = sp as IDisposable; if (d != null) d.Dispose(); } catch { }
     }
 
     private sealed class StatusBox

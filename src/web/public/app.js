@@ -380,13 +380,13 @@ async function renderEnv(){var tb=$('envRows');if(!tb)return;var seq=++_envRende
   // 启动时 app.js 直接调用与 app-security 的初始 reRenderAll 会并发 renderEnv；
   // 清表必须放在 await 后(仅最新序号可回填)，否则两个响应会各 append 一套 → 重复行。
   tb.innerHTML='';
-  var add=function(name,use,st,ok,btnLabel,btnWhat){var rowEl=document.createElement('tr');
+  var add=function(name,use,st,ok,btnLabel,btnWhat,onClick){var rowEl=document.createElement('tr');
     var c1=document.createElement('td');c1.textContent=name;
     var c2=document.createElement('td');c2.textContent=use;
     var c3=document.createElement('td');c3.className='sub';c3.textContent=st;c3.style.color=ok?'var(--ok)':'var(--warn)';
     var c4=document.createElement('td');
-    if(btnLabel){var b=document.createElement('button');b.className='small gray';b.textContent=btnLabel;b.onclick=function(){envInstall(btnWhat);};c4.appendChild(b);}else{c4.textContent='-';}
-    rowEl.appendChild(c1);rowEl.appendChild(c2);rowEl.appendChild(c3);rowEl.appendChild(c4);tb.appendChild(rowEl);};
+    if(btnLabel){var b=document.createElement('button');b.className='small gray';b.textContent=btnLabel;b.onclick=onClick||function(){envInstall(btnWhat);};c4.appendChild(b);}else{c4.textContent='-';}
+    rowEl.appendChild(c1);rowEl.appendChild(c2);rowEl.appendChild(c3);rowEl.appendChild(c4);tb.appendChild(rowEl);return rowEl;};
   add(tr('envNode'),tr('envNodeUse'),tr('envNodeState')+((e.node||{}).version||''),true);
   var m=e.media||{},ins=e.install||{};
   if(m.ok)add(tr('envMedia'),tr('envMediaUse'),tr('envAvailable'),true);
@@ -396,9 +396,14 @@ async function renderEnv(){var tb=$('envRows');if(!tb)return;var seq=++_envRende
   var lt=e.livetranslate||{};
   if(lt.found)add(tr('envLt'),tr('envLtUse'),tr('envLtOk')+(lt.model||''),true);
   else add(tr('envLt'),tr('envLtUse'),tr('envLtNone'),false);
+  var cb=e.cable||{};
+  var cableText=cb.ready?tr('envCableReady'):(cb.error?tr('envCableError')+cb.error:((cb.render||cb.capture)?tr('envCablePartial'):tr('envCableMissing')));
+  var cableRow=add(tr('envCable'),tr('envCableUse'),cableText,!!cb.ready,tr('envCableCheck'),null,function(){checkEnvCable(this);});
+  if(cableRow&&cableRow.children[2])cableRow.children[2].title=(cb.render||'')+(cb.render&&cb.capture?'  /  ':'')+(cb.capture||'');
   var em=$('envMsg');if(em)em.textContent=(ins.running||ins.ok===false)?(ins.msg||''):'';
   var st=$('ltStatus');if(st){st.textContent=lt.found?(tr('envLtConfigured')+' '+(lt.model||'')+' → '+(lt.targetLang||'')):tr('envLtNone');st.style.color=lt.found?'var(--ok)':'var(--warn)';}}
 function envInstall(what){fetch('/api/env/install-'+what,{method:'POST',body:'{}'}).then(function(r){return r.json();}).then(function(j){if(j&&!j.ok&&j.error){var mm=$('envMsg');if(mm)mm.textContent=j.error;}}).catch(function(e){apiFail('#envMsg',e);});setTimeout(renderEnv,1500);}
+function checkEnvCable(btn){if(btn){btn.disabled=true;btn.textContent=tr('envCableChecking');}fetch('/api/env/cable').then(function(r){return r.json();}).then(function(j){if(!j||!j.ok)throw new Error((j&&j.error)||'');return renderEnv();}).catch(function(e){if(btn){btn.disabled=false;btn.textContent=tr('envCableCheck');}var mm=$('envMsg');if(mm)mm.textContent=tr('envCableError')+String(e&&e.message||e);});}
 async function loadTrans(){try{var c=await (await fetch('/api/config')).json();var o=c.ocrtl||{};var v=o.vision||{};if($('transApiBase'))$('transApiBase').value=v.apiBase||'';if($('transApiModel'))$('transApiModel').value=v.model||'';if($('transApiKey')&&v.hasKey)$('transApiKey').placeholder='sk-••••••('+tr('envLtConfigured')+')';var ls=(c.sources||[]).filter(function(x){return x.id==='livetranslate';})[0]||{};if($('ltShowOriginal'))$('ltShowOriginal').checked=!!ls.showOriginal;if($('ltShowLang'))$('ltShowLang').checked=!!ls.showLang;if($('ltFastMode'))$('ltFastMode').checked=ls.fastMode!==false;if(window.__dsel)window.__dsel.set('transScope',(v.promptMode==='smart'?'smart':'full'));scopeDesc();}catch(e){apiFail('#transApiKey',e);}}
 if($('transVoice'))$('transVoice').onchange=async function(){try{await fetch('/api/sources',{method:'POST',body:JSON.stringify({id:'livetranslate',enabled:this.checked})});}catch(e){apiFail('#transVoice',e);}pollStatus();};
 async function saveLtDisplay(){try{var j=await (await fetch('/api/sources',{method:'POST',body:JSON.stringify({id:'livetranslate',showOriginal:!!(($('ltShowOriginal')||{}).checked),showLang:!!(($('ltShowLang')||{}).checked),fastMode:!!(($('ltFastMode')||{}).checked)})})).json();if(!j||!j.ok)throw new Error((j&&j.error)||tr('saveFail'));note(tr('savedOk'),'ok');}catch(e){apiFail('#ltShowLang',e);}}

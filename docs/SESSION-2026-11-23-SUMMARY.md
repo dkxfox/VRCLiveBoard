@@ -1,7 +1,7 @@
 # SESSION 进度总结（最后更新 2026-12-25；文件名沿用 2026-11-23）
 
 > 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–477** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
-> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计；478 LiveTranslate 本机升级安装；479 1.5 AGC 登月源码背景；480 月光月面反射背景重构；481 取消悬停/代码对比度增强/环境检测去重**；之后提交以 `git log` / `git status` 为准）。
+> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计；478 LiveTranslate 本机升级安装；479 1.5 AGC 登月源码背景；480 月光月面反射背景重构；481 取消悬停/代码对比度增强/环境检测去重；482 混音台同步 CUE 单路播放/停止+CABLE 环境检查**；之后提交以 `git log` / `git status` 为准）。
 > **v1.4.9「同频」已发布（2026-12-25 15:42 +08，GitHub Release id `497069739`，latest/非预发布）**：三个资产的 GitHub digest 与本地一致，发布地址 https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.9 ；混音台与 11-23 起的开发内容进入正式发行包；本地产物位于 `dist\公开版\`，校验值追记在 `docs/RELEASE-ASSETS.json`。1.5.0「月光」仍是后续 PLANNED 主题卡。
 > 本机（2026-12-25 主力机 ROG_STRIX）：系统 Node v24.19.0 + npm 11.17.0 可用；VB-CABLE 已安装，`mixer-core-smoke` 26 PASS / 0 FAIL。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 
@@ -29,6 +29,13 @@
   - 背景：删除 `fx.js` 全部 hover 逻辑/`?fx=` 指针模拟/15fps 加速，删除 `index.html` 的 `#emeCode` CSS+tooltip；`build-agc-bg.js` 去掉 hidden，`agc-bg-data.js` 回到 21,458 bytes（17段302行不变）。月面去掉 15% 照片 wash，`agc-moon-mask.png` 改强对比亮度曲线（0.05+0.95×t^1.15，213,934 bytes），源码 600/9.4px、月面主色 mix(ink,mono,.14)，月面只由源代码字的亮暗组成；字体/路径/天线/月缘/署名保留。新截图 `agc-bg-blue-1920.png`、`agc-bg-blue-1440.png`、`agc-bg-amber-1920.png`、`agc-bg-scene-1920.png`；旧 hover 截图已删。
   - 环境检测：`renderEnv` 在 await 前清表导致启动时 app.js 与 app-security 两次调用各插3行→6行；`app.js` 加 `_envRenderSeq` 仅最新响应 await 后清表回填，旧响应丢弃；`frontend-boot` 加静态断言；`ISSUES.md` M-20261226-01 FIXED，截图 `env-diagnostics-1920.png`。
   - 验证：Edge CDP 13/13 true（无 `#emeCode`、无 hover 字段、鼠标无 tooltip；toggle/blur/focus/reduced-motion/主题正常；env 初始及并发后均3行/3唯一）；最终性能 1920 --disable-gpu 20s：开4.32% vs 关0.93%单核，drawMs 1.93ms/tick。**仍为 BUILD，待用户看效果确认；1.4.9 未改/未上传。**
+
+- **混音台同步 CUE 单路播放/停止 + 性能 + CABLE 环境检查（2026-12-26，DEV-NOTES 482 / `F-20261226-01-混音台CUE单路与CABLE检测.md`）**：用户要求「把混音台的两个同步 CUE 增加单独的播放和停止，并优化一下性能，减少播放时的卡顿。这片区域的视觉风格和上面区域统一。CABLE 检查功能添加到环境检测里。」
+  - UI：每张 Cue 卡新增「播放 A/停止 A」「播放 B/停止 B」(`data-cue-play/stop`) + 右上“待播放/播放中/已停止/已结束”状态徽标；沿用上区 `.mxpBtn` 样式；底部仍是同步起播/停止/清空。
+  - API/引擎：`/api/mixer/cue/{play-slot,stop-slot}`、files `slot`、status `slots`+`tracks[].playing/started`；活会话只对目标路 `trackOn/trackRev` 单路重载重播而不停另一路；停一路进度冻结/另一路继续；无会话/改路径则新组只启目标 slot。C# CueEngine/LiveEngine 双路径改造并重编；CueEngine 复用 byte[]、Dispose 旧 provider、全停后退出；LiveEngine CueHost mtime 缓存去重复文件读取。
+  - 卡顿根因：前端 `pollCue` 没有 single-flight/clearTimeout 旧链，button `.then(pollCue)` 叠加长期 timer；旧版 idle 2.2s 3次 → 连点3次后2.4s **11次** status 请求；修后2.2s 3次（baseline 2，仅单次刷新）。DOM 进度/状态加缓存只在变化时写。
+  - CABLE：`MixerManager.cableStatus`、`GET /api/env/cable`、`/api/env.cable`；环境表新增 `VB-CABLE 虚拟跳线` 行+「检查 CABLE」按钮，实测本机 ready=true（CABLE Input/CABLE Output 两个端点名）。
+  - 验证：真浏览器 UI **10/10**；`mixer-cue-slots-smoke` **17/0**；`mixer-core-smoke` **26/0**；加 GBOOT/smoke 断言。**仍 BUILD，待用户实机听感确认；未升版本/未打包/未上传。**
 
 ## 1. 已完成功能
 
@@ -105,6 +112,7 @@
 3. 1.5.0「月光」按主题卡继续规划/开发（本版是 1.4.x 功能版，未占用 1.5.0）。
 4. **上传授权门禁（用户 2026-12-25 明确要求）**：以后只有用户明确说要上传/发布到 GitHub 才可创建 Release 或上传资产；“准备发布”“审计通过”不是授权。用户已确认 v1.4.9 不撤回；详见 PROCESS-03 §2 与 DEV-NOTES 477 第 9 条。
 5. **1.5 月面反射背景已落 main（未发布）**：第三轮（481）已按反馈取消悬停源码、提高纯代码月亮的文字对比度、修好环境检测重复行；请用户看新截图（实页/无UI纯场景/环境检测）并确认。之后再决定是否继续改启动动画/其它 1.5 动效，并按 1.5 版本收口流程走。
+6. **混音台同步 CUE 单路播放/停止 + CABLE 环境检查已落 main（未发布，482）**：请用户实机用混音台测试 A/B 各自播放、停止、重播与同步起播，确认听感卡顿是否改善；环境检测的 CABLE 行在本机显示已就绪，可点「检查 CABLE」重查。
 
 ## 5. 关键入口
 

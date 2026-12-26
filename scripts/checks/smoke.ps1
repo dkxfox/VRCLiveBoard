@@ -93,6 +93,7 @@ T 'config 读取拦截' '/api/special/video?file=config.json' '"ok":false' 403
 T '目录穿越拦截'    '/api/special/video?file=..%2F..%2F..%2F..%2FWindows%2Fwin.ini' '"ok":false' 403
 T '小图可服务'      '/icon-256.png' 'PNG'
 T '环境检测接口'    '/api/env' 'systemPython|portablePython'
+T '环境检测 CABLE'  '/api/env' '"cable":\{"ok":true,"ready":'
 foreach ($a in $Assert) {
   $parts = $a -split '\|', 4
   if ($parts.Count -ge 3) {

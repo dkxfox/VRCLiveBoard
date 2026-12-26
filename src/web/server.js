@@ -626,6 +626,20 @@ function effPluginSec() {
       mixer.cue(args).then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 400, { ok: false, error: String(e.message || e) }); });
     });
   });
+  on('POST', '/api/mixer/cue/play-slot', function (req, res, url) {
+    if (needMixer(res)) return;
+    readBody(req, function (b) {
+      var args; try { args = JSON.parse(b || '{}'); } catch (e) { return json(res, 400, { ok: false, error: String(e.message || e) }); }
+      mixer.cuePlaySlot(args.index, args).then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 400, { ok: false, error: String(e.message || e) }); });
+    });
+  });
+  on('POST', '/api/mixer/cue/stop-slot', function (req, res, url) {
+    if (needMixer(res)) return;
+    readBody(req, function (b) {
+      try { var args = JSON.parse(b || '{}'); return json(res, 200, mixer.cueStopSlot(args.index)); }
+      catch (e) { return json(res, 400, { ok: false, error: String(e.message || e) }); }
+    });
+  });
   on('POST', '/api/mixer/cue/flags', function (req, res, url) {
     if (needMixer(res)) return;
     readBody(req, function (b) {
@@ -940,17 +954,23 @@ function effPluginSec() {
         });
       } catch (e) { resolve({ found: false, version: null }); }
     });
-    return Promise.all([sysPy, resolvePythonAsync(projectRoot).catch(function () { return null; })]).then(function (vals) {
-      const systemPy = vals[0], pyCmd = vals[1];
+    const cableP = mixer ? mixer.cableStatus().catch(function (e) { return { ok: false, ready: false, error: String(e.message || e) }; }) : Promise.resolve({ ok: false, ready: false, error: 'MIXER_NOT_READY' });
+    return Promise.all([sysPy, resolvePythonAsync(projectRoot).catch(function () { return null; }), cableP]).then(function (vals) {
+      const systemPy = vals[0], pyCmd = vals[1], cable = vals[2];
       return json(res, 200, {
         node: { ok: true, version: process.version },
         systemPython: systemPy,
         portablePython: existsPython(projectRoot),
         media: { ok: !!pyCmd, pythonCmd: pyCmd },
         livetranslate: getLtStatus(rootConfig.ocrtl || {}),
+        cable: cable,
         install: envState
       });
     }).catch(function (e) { return json(res, 500, { ok: false, error: String(e.message) }); });
+  });
+  on('GET', '/api/env/cable', function (req, res, url) {
+    if (!mixer) return json(res, 503, { ok: false, error: 'MIXER_NOT_READY' });
+    mixer.cableStatus(true).then(function (r) { json(res, 200, r); }).catch(function (e) { json(res, 500, { ok: false, error: String(e.message || e) }); });
   });
   on('POST', '/api/env/install-python', function (req, res, url) {
     if (envState.running) return json(res, 409, { ok: false, error: '正在安装中' });

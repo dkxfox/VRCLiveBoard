@@ -25,6 +25,9 @@ internal static class CueEngine
         public bool Done;
         public long Frames;
         public long DurationMs;
+        public bool Playing;
+        public int Revision;
+        public bool Started;
     }
 
     private sealed class CueState
@@ -63,7 +66,7 @@ internal static class CueEngine
                             if (!tr.Loop) tp = Math.Max(0.0, Math.Min(1.0, tp));
                         }
                         if (tr.Done && !tr.Loop) tp = 1.0;
-                        tracksJson.Append("{\"path\":\"").Append(CaptureTest.J(tr.Path)).Append("\",\"durationMs\":").Append(tr.DurationMs).Append(",\"loop\":").Append(tr.Loop ? "true" : "false").Append(",\"done\":").Append(tr.Done ? "true" : "false").Append(",\"progress\":").Append(CaptureTest.F(tp)).Append('}');
+                        tracksJson.Append("{\"path\":\"").Append(CaptureTest.J(tr.Path)).Append("\",\"durationMs\":").Append(tr.DurationMs).Append(",\"loop\":").Append(tr.Loop ? "true" : "false").Append(",\"done\":").Append(tr.Done ? "true" : "false").Append(",\"playing\":").Append(tr.Playing ? "true" : "false").Append(",\"started\":").Append(tr.Started ? "true" : "false").Append(",\"progress\":").Append(CaptureTest.F(tp)).Append('}');
                     }
                 }
                 tracksJson.Append(']');
@@ -93,11 +96,19 @@ internal static class CueEngine
         public volatile bool Duck = false;
         public double[] TrackGains = new double[0];
         public double TrackGain(int i) { var g = TrackGains; return (i >= 0 && i < g.Length) ? g[i] : double.NaN; }
+        public bool[] TrackOn = null;
+        public int[] TrackRevs = null;
+        public bool TrackIsOn(int i) { var a = TrackOn; return a == null || i < 0 || i >= a.Length || a[i]; }
+        public int TrackRevision(int i) { var a = TrackRevs; return (a != null && i >= 0 && i < a.Length) ? a[i] : 0; }
+        private DateTime lastStamp = DateTime.MinValue;
         public void Load(string path)
         {
             try
             {
+                var stamp = File.GetLastWriteTimeUtc(path);
+                if (stamp == lastStamp) return;
                 string s = File.ReadAllText(path, Encoding.UTF8);
+                lastStamp = stamp;
                 var m = Regex.Match(s, "\"gain\"\\s*:\\s*([0-9]+(?:\\.[0-9]+)?)");
                 double v;
                 if (m.Success && double.TryParse(m.Groups[1].Value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v))
@@ -113,6 +124,22 @@ internal static class CueEngine
                     var arr = new double[parts.Length];
                     for (int ti = 0; ti < parts.Length; ti++) double.TryParse(parts[ti].Trim(), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out arr[ti]);
                     TrackGains = arr;
+                }
+                var om = Regex.Match(s, "\"trackOn\"\\s*:\\s*\\[([^\\]]*)\\]");
+                if (om.Success)
+                {
+                    var parts = om.Groups[1].Value.Split(',');
+                    var arr = new bool[parts.Length];
+                    for (int ti = 0; ti < parts.Length; ti++) arr[ti] = parts[ti].Trim() == "true";
+                    TrackOn = arr;
+                }
+                var rm = Regex.Match(s, "\"trackRev\"\\s*:\\s*\\[([^\\]]*)\\]");
+                if (rm.Success)
+                {
+                    var parts = rm.Groups[1].Value.Split(',');
+                    var arr = new int[parts.Length];
+                    for (int ti = 0; ti < parts.Length; ti++) int.TryParse(parts[ti].Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out arr[ti]);
+                    TrackRevs = arr;
                 }
             }
             catch { }
@@ -298,6 +325,7 @@ internal static class CueEngine
                 var tmp = new float[Rate * Channels / 100];
                 var micF = new float[tmp.Length];
                 var mix = new float[tmp.Length];
+                var mixBytes = new byte[mix.Length * sizeof(float)];
                 long frames = 0;
                 var targetBuffer = TimeSpan.FromMilliseconds(220);
                 while (true)
@@ -310,7 +338,20 @@ internal static class CueEngine
                         for (int ti = 0; ti < tracks.Count; ti++)
                         {
                             var tr = tracks[ti];
-                            if (tr.Done) continue;
+                            int wantRev = cueControl.TrackRevision(ti);
+                            if (wantRev > tr.Revision)
+                            {
+                                tr.Revision = wantRev;
+                                try
+                                {
+                                    CloseProvider(tr.Provider);
+                                    tr.Provider = LoadTrack(tr.Path, 0).Provider;
+                                    tr.Frames = 0; tr.Done = false; tr.Playing = false; tr.Started = false;
+                                }
+                                catch { tr.Done = true; tr.Playing = false; }
+                            }
+                            if (!cueControl.TrackIsOn(ti) || tr.Done) { tr.Playing = false; continue; }
+                            tr.Started = true;
                             double cg = cueControl.TrackGain(ti);
                             if (!double.IsNaN(cg)) tr.Gain = cg <= -60.0 ? 0.0 : Math.Pow(10.0, cg / 20.0);
                             int got = ReadSome(tr.Provider, tmp, tmp.Length);
@@ -318,6 +359,7 @@ internal static class CueEngine
                             {
                                 try
                                 {
+                                    CloseProvider(tr.Provider);
                                     tr.Provider = LoadTrack(tr.Path, 0).Provider;
                                     int extra = 0;
                                     while (got + extra < tmp.Length)
@@ -332,9 +374,11 @@ internal static class CueEngine
                             }
                             tr.Frames += Math.Max(0, got / Channels);
                             for (int i = 0; i < got; i++) mix[i] += (float)(tmp[i] * tr.Gain);
-                            if (got < tmp.Length && !tr.Loop) tr.Done = true;
+                            if (got < tmp.Length && !tr.Loop) { tr.Done = true; tr.Playing = false; CloseProvider(tr.Provider); tr.Provider = null; }
+                            else tr.Playing = true;
                             anyTrack = true;
                         }
+                        if (!anyTrack) break;
                         if (micSp != null) ReadSome(micSp, micF, micF.Length);
                         double chunkPeak = 0;
                         for (int i = 0; i < mix.Length; i += 2)
@@ -355,14 +399,12 @@ internal static class CueEngine
                             if (mr > 1f) mr = 1f; else if (mr < -1f) mr = -1f;
                             mix[i] = ml; mix[i + 1] = mr;
                         }
-                        var bytes = new byte[mix.Length * sizeof(float)];
-                        Buffer.BlockCopy(mix, 0, bytes, 0, bytes.Length);
-                        outBuf.AddSamples(bytes, 0, bytes.Length);
-                        if (monOut != null && cueControl.Monitor) monBuf.AddSamples(bytes, 0, bytes.Length);
+                        Buffer.BlockCopy(mix, 0, mixBytes, 0, mixBytes.Length);
+                        outBuf.AddSamples(mixBytes, 0, mixBytes.Length);
+                        if (monOut != null && cueControl.Monitor) monBuf.AddSamples(mixBytes, 0, mixBytes.Length);
                         frames += mix.Length / Channels;
                         status.Update(frames, chunkPeak);
                         wroteChunk = true;
-                        if (!anyTrack) break;
                     }
                     if (!wroteChunk && outBuf.BufferedDuration <= TimeSpan.FromMilliseconds(20)) break;
                     Thread.Sleep(5);
@@ -443,6 +485,11 @@ internal static class CueEngine
         }
         for (int i = got; i < count; i++) buf[i] = 0f;
         return got;
+    }
+
+    private static void CloseProvider(ISampleProvider sp)
+    {
+        try { var d = sp as IDisposable; if (d != null) d.Dispose(); } catch { }
     }
 
     private static int Usage()

@@ -197,13 +197,18 @@ class MixerManager {
   _writeCueControl() {
     try {
       var c = this.getConfig();
-      if (this._isLive() && this.cueInfo && this.cueInfo.live) {
+      var info = this.cueInfo;
+      if (!info || !Array.isArray(info.gains)) return;
+      var on = Array.isArray(info.trackOn) ? info.trackOn : info.gains.map(function () { return true; });
+      var rev = Array.isArray(info.trackRev) ? info.trackRev : info.gains.map(function () { return 0; });
+      if (this._isLive() && info.live) {
         var lines = ['gain=' + String(c.cueGain), 'monitor=' + (this.liveCueMonitor ? '1' : '0'), 'duck=' + (this.liveCueDuck ? '1' : '0')];
-        var gains = (this.cueInfo && this.cueInfo.gains) || [];
-        gains.forEach(function (g, i) { lines.push('track' + i + '=' + String(g)); });
+        info.gains.forEach(function (g, i) { lines.push('track' + i + '=' + String(g)); });
+        on.forEach(function (v, i) { lines.push('trackon' + i + '=' + (v ? '1' : '0')); });
+        rev.forEach(function (v, i) { lines.push('trackrev' + i + '=' + String(v)); });
         fs.writeFileSync(liveCueControlPath(), lines.join('\n'), 'utf8');
-      } else if (this.cueChild && this.cueInfo && Array.isArray(this.cueInfo.gains)) {
-        fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: c.cueGain, tracks: this.cueInfo.gains, monitor: !!this.liveCueMonitor, duck: !!this.liveCueDuck }), 'utf8');
+      } else if (info && Array.isArray(info.gains)) {
+        fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: c.cueGain, tracks: info.gains, monitor: !!this.liveCueMonitor, duck: !!this.liveCueDuck, trackOn: on, trackRev: rev }), 'utf8');
       }
     } catch (e) {}
   }
@@ -259,10 +264,7 @@ class MixerManager {
     var g = clamp(gain, 0, 2); if (g === null) g = 1;
     this.config.mixer.cueGain = g;
     this.saveConfig();
-    try {
-      if (this._isLive() && this.cueInfo && this.cueInfo.live) this._writeCueControl();
-      else if (this.cueChild) fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: g, tracks: this.cueInfo && this.cueInfo.gains ? this.cueInfo.gains : [], monitor: !!this.liveCueMonitor, duck: !!this.liveCueDuck }), 'utf8');
-    } catch (e) {}
+    this._writeCueControl();
     return { ok: true, gain: g };
   }
 
@@ -270,17 +272,13 @@ class MixerManager {
     var i = Number(index);
     var g = Math.max(-60, Math.min(12, Number(gainDb)));
     if (!isFinite(g)) g = 0;
-    if (this._isLive() && this.cueInfo && this.cueInfo.live && Array.isArray(this.cueInfo.gains)) {
-      if (i >= 0 && i < this.cueInfo.gains.length) {
-        this.cueInfo.gains[i] = g;
-        this._writeCueControl();
-        return { ok: true, index: i, gainDb: g, live: true };
-      }
-    }
-    if (this.cueChild && this.cueInfo && Array.isArray(this.cueInfo.gains) && i >= 0 && i < this.cueInfo.gains.length) {
-      this.cueInfo.gains[i] = g;
-      try { fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: this.getConfig().cueGain, tracks: this.cueInfo.gains, monitor: !!this.liveCueMonitor, duck: !!this.liveCueDuck }), 'utf8'); } catch (e) {}
-      return { ok: true, index: i, gainDb: g, live: false };
+    var info = this.cueInfo;
+    var trackIndex = i;
+    if (info && Array.isArray(info.slots)) { var at = info.slots.indexOf(i); if (at >= 0) trackIndex = at; }
+    if (info && Array.isArray(info.gains) && trackIndex >= 0 && trackIndex < info.gains.length && ((this._isLive() && info.live) || this.cueChild)) {
+      info.gains[trackIndex] = g;
+      this._writeCueControl();
+      return { ok: true, index: i, trackIndex: trackIndex, gainDb: g, live: !!(this._isLive() && info.live) };
     }
     return { ok: true, index: i, gainDb: g, live: false, pending: true };
   }
@@ -309,6 +307,24 @@ class MixerManager {
     var out = path.join(DATA_DIR, 'devices-' + Date.now() + '.json');
     await this._runShort(['--list-devices', out], 15000);
     return JSON.parse(await fs.promises.readFile(out, 'utf8'));
+  }
+
+  async cableStatus(force) {
+    var now = Date.now();
+    if (!force && this._cableCache && now - this._cableCache.at < 5000) return this._cableCache;
+    if (!force && this._cablePending) return this._cablePending;
+    var self = this;
+    var pending = (async function () {
+      var d = await self.devices();
+      var render = (d.render || []).filter(function (x) { return /cable input|voicemeeter input|virtual audio cable/i.test(x.name || ''); })[0] || null;
+      var capture = (d.capture || []).filter(function (x) { return /cable output|voicemeeter out|virtual audio cable/i.test(x.name || ''); })[0] || null;
+      var out = { ok: true, ready: !!(render && capture), render: render ? render.name : '', capture: capture ? capture.name : '', checkedAt: Date.now(), at: Date.now() };
+      self._cableCache = out;
+      return out;
+    })();
+    this._cablePending = pending;
+    try { return await pending; }
+    finally { if (this._cablePending === pending) this._cablePending = null; }
   }
 
   status() {
@@ -390,7 +406,6 @@ class MixerManager {
       files.forEach(function (f) {
         lines.push('file=' + Buffer.from(f.path, 'utf8').toString('base64') + '|' + String(f.gainDb || 0) + '|' + (f.loop ? '1' : '0'));
       });
-      try { var lines0 = ['gain=' + String(gain), 'monitor=' + (monitor ? '1' : '0'), 'duck=' + (duck ? '1' : '0')]; files.forEach(function (f, i) { lines0.push('track' + i + '=' + String(f.gainDb || 0)); }); fs.writeFileSync(liveCueControlPath(), lines0.join('\n'), 'utf8'); } catch (e) {}
     }
     fs.writeFileSync(liveCueCommandPath(), lines.join('\n'), 'utf8');
   }
@@ -423,12 +438,22 @@ class MixerManager {
       var gdb = f && typeof f.gainDb === 'number' ? f.gainDb : 0;
       if (!isFinite(gdb)) gdb = 0;
       gdb = Math.max(-60, Math.min(12, gdb));
-      infoFiles.push({ path: p, gainDb: gdb, loop: !!(f && f.loop) });
+      var slot = null;
+      if (f && f.slot !== undefined && f.slot !== null && f.slot !== '') { var sn = Number(f.slot); if (sn === 0 || sn === 1) slot = sn; }
+      infoFiles.push({ path: p, gainDb: gdb, loop: !!(f && f.loop), slot: slot });
     });
+    var slots = infoFiles.map(function (f, i) { return f.slot === null ? i : f.slot; });
+    var startSlot = (args.startSlot === undefined || args.startSlot === null) ? null : Number(args.startSlot);
+    if (startSlot !== null && startSlot !== 0 && startSlot !== 1) throw new Error('BAD_CUE_SLOT');
+    var initialOn = slots.map(function (s) { return startSlot === null ? true : s === startSlot; });
+    if (startSlot !== null && initialOn.indexOf(true) < 0) throw new Error('NO_CUE_FILE_FOR_SLOT');
+    var info = { files: infoFiles.map(function (f) { return f.path; }), gains: infoFiles.map(function (f) { return f.gainDb; }), loops: infoFiles.map(function (f) { return !!f.loop; }), slots: slots, trackOn: initialOn, trackRev: initialOn.map(function () { return 0; }), startedAt: Date.now(), leadMs: leadMs, cameraSync: useCueCameraSync };
     if (this._isLive()) {
+      this.liveCueMonitor = useCueMonitor; this.liveCueDuck = useCueDuck;
+      info.live = true; this.cueInfo = info;
+      this._writeCueControl();
       this._writeLiveCue('start', infoFiles, leadMs, cueGain, useCueMonitor, useCueDuck);
-      this.cueInfo = { live: true, files: infoFiles.map(function (f) { return f.path; }), gains: infoFiles.map(function (f) { return f.gainDb; }), loops: infoFiles.map(function (f) { return !!f.loop; }), startedAt: Date.now(), leadMs: leadMs, cameraSync: useCueCameraSync };
-      return { ok: true, startedAt: this.cueInfo.startedAt, files: this.cueInfo.files, loops: this.cueInfo.loops, leadMs: leadMs, cameraSync: useCueCameraSync, live: true };
+      return { ok: true, startedAt: info.startedAt, files: info.files, loops: info.loops, slots: slots, leadMs: leadMs, cameraSync: useCueCameraSync, live: true };
     }
     this.stopCue();
     var status = path.join(DATA_DIR, 'cue-status.json');
@@ -443,15 +468,56 @@ class MixerManager {
     cargs.push('--control'); cargs.push(cueControlPath());
     if (cueGain !== 1) { cargs.push('--gain'); cargs.push(String(cueGain)); }
     if (c.monitorOutputDevice) { cargs.push('--monitor'); cargs.push(c.monitorOutputDevice); }
-    try { fs.writeFileSync(cueControlPath(), JSON.stringify({ gain: cueGain, tracks: infoFiles.map(function (f) { return f.gainDb; }), monitor: !!useCueMonitor, duck: !!useCueDuck }), 'utf8'); } catch (e) {}
+    this.liveCueMonitor = useCueMonitor; this.liveCueDuck = useCueDuck; this.cueInfo = info;
+    try { this._writeCueControl(); } catch (e) {}
     var child = spawn(ENGINE, cargs, { windowsHide: true, stdio: 'ignore' });
-    this.liveCueMonitor = useCueMonitor; this.liveCueDuck = useCueDuck;
-    this.cueChild = child; this.cueInfo = { files: infoFiles.map(function (f) { return f.path; }), gains: infoFiles.map(function (f) { return f.gainDb; }), loops: infoFiles.map(function (f) { return !!f.loop; }), startedAt: Date.now(), leadMs: leadMs, cameraSync: useCueCameraSync };
+    this.cueChild = child;
     var self = this;
     child.on('exit', function () { if (self.cueChild === child) self.cueChild = null; });
     await new Promise(function (r) { setTimeout(r, 250); });
     if (child.exitCode !== null && child.exitCode !== undefined) { this.cueChild = null; throw new Error('CUE_ENGINE_EXIT_' + child.exitCode); }
-    return { ok: true, startedAt: this.cueInfo.startedAt, files: this.cueInfo.files, loops: this.cueInfo.loops, leadMs: leadMs, cameraSync: useCueCameraSync };
+    return { ok: true, startedAt: info.startedAt, files: info.files, loops: info.loops, slots: slots, leadMs: leadMs, cameraSync: useCueCameraSync };
+  }
+
+  async cuePlaySlot(index, args) {
+    var i = Number(index);
+    if (i !== 0 && i !== 1) throw new Error('BAD_CUE_SLOT');
+    args = args || {};
+    var info = this.cueInfo;
+    var alive = !!(info && (info.live ? this._isLive() : (this.cueChild && this.cueChild.exitCode === null)));
+    if (alive && Array.isArray(info.slots) && Array.isArray(info.trackOn)) {
+      var ti = info.slots.indexOf(i);
+      var supplied = Array.isArray(args.files) ? args.files : (Array.isArray(args.actions) ? args.actions : []);
+      var sf = null;
+      for (var si = 0; si < supplied.length; si++) if (supplied[si] && Number(supplied[si].slot) === i) sf = supplied[si];
+      var changed = !!(sf && ti >= 0 && (cleanAudioPath(sf.path || '') !== info.files[ti] || !!sf.loop !== !!info.loops[ti]));
+      if (ti >= 0 && !changed) {
+        info.trackOn[ti] = true;
+        if (!Array.isArray(info.trackRev)) info.trackRev = info.slots.map(function () { return 0; });
+        info.trackRev[ti] = Number(info.trackRev[ti]) + 1;
+        this._writeCueControl();
+        return { ok: true, slot: i, trackIndex: ti, action: 'play', reused: true, live: !!info.live };
+      }
+    }
+    var body = Object.assign({}, args);
+    body.startSlot = i;
+    var r = await this.cue(body);
+    r.slot = i; r.action = 'play'; r.reused = false;
+    return r;
+  }
+
+  cueStopSlot(index) {
+    var i = Number(index);
+    if (i !== 0 && i !== 1) throw new Error('BAD_CUE_SLOT');
+    var info = this.cueInfo;
+    var alive = !!(info && (info.live ? this._isLive() : (this.cueChild && this.cueChild.exitCode === null)));
+    if (!alive || !Array.isArray(info.slots)) return { ok: true, slot: i, stopped: false, running: false };
+    var ti = info.slots.indexOf(i);
+    if (ti < 0) return { ok: true, slot: i, stopped: false, running: true };
+    if (!Array.isArray(info.trackOn)) info.trackOn = info.slots.map(function () { return true; });
+    info.trackOn[ti] = false;
+    this._writeCueControl();
+    return { ok: true, slot: i, trackIndex: ti, stopped: true, running: true, live: !!info.live };
   }
 
   cueStop() {
@@ -460,7 +526,8 @@ class MixerManager {
       this.cueInfo = null;
       return { ok: true, running: false, files: [] };
     }
-    this.stopCue(); return { ok: true, running: false, files: this.cueInfo ? this.cueInfo.files : [] };
+    var files = this.cueInfo ? this.cueInfo.files : [];
+    this.stopCue(); this.cueInfo = null; return { ok: true, running: false, files: files };
   }
 
   cueClear() {
@@ -476,12 +543,14 @@ class MixerManager {
     if (this._isLive()) {
       var data = null;
       try { data = JSON.parse(await fs.promises.readFile(liveCueStatusPath(), 'utf8')); } catch (e) {}
-      return { ok: true, running: !!(data && data.running), files: this.cueInfo ? this.cueInfo.files : (data && data.files ? String(data.files).split('|').filter(Boolean) : []), startedAt: this.cueInfo ? this.cueInfo.startedAt : null, leadMs: this.cueInfo ? this.cueInfo.leadMs : null, loops: this.cueInfo ? this.cueInfo.loops : [], cameraSync: this.cueInfo ? !!this.cueInfo.cameraSync : false, data: data, live: true };
+      if (!this.cueInfo) data = null;
+      return { ok: true, running: !!(data && data.running), files: this.cueInfo ? this.cueInfo.files : (data && data.files ? String(data.files).split('|').filter(Boolean) : []), startedAt: this.cueInfo ? this.cueInfo.startedAt : null, leadMs: this.cueInfo ? this.cueInfo.leadMs : null, loops: this.cueInfo ? this.cueInfo.loops : [], slots: this.cueInfo ? this.cueInfo.slots : [], trackOn: this.cueInfo ? this.cueInfo.trackOn : [], cameraSync: this.cueInfo ? !!this.cueInfo.cameraSync : false, data: data, live: true };
     }
     var running = !!(this.cueChild && this.cueChild.exitCode === null);
     var data2 = null;
     try { data2 = JSON.parse(await fs.promises.readFile(path.join(DATA_DIR, 'cue-status.json'), 'utf8')); } catch (e) {}
-    return { ok: true, running: running, files: this.cueInfo ? this.cueInfo.files : [], startedAt: this.cueInfo ? this.cueInfo.startedAt : null, leadMs: this.cueInfo ? this.cueInfo.leadMs : null, loops: this.cueInfo ? this.cueInfo.loops : [], cameraSync: this.cueInfo ? !!this.cueInfo.cameraSync : false, data: data2 };
+    if (!this.cueInfo) data2 = null;
+    return { ok: true, running: running, files: this.cueInfo ? this.cueInfo.files : [], startedAt: this.cueInfo ? this.cueInfo.startedAt : null, leadMs: this.cueInfo ? this.cueInfo.leadMs : null, loops: this.cueInfo ? this.cueInfo.loops : [], slots: this.cueInfo ? this.cueInfo.slots : [], trackOn: this.cueInfo ? this.cueInfo.trackOn : [], cameraSync: this.cueInfo ? !!this.cueInfo.cameraSync : false, data: data2 };
   }
 
   async latencyTest() {

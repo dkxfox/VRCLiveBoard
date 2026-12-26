@@ -10,7 +10,8 @@
     "gates": "powershell -NoProfile -ExecutionPolicy Bypass -File \"%npm_package_json%\\..\\scripts\\checks\\run-gates.ps1\" -Smoke -AllowDirty",
     "gates:fast": "node \"%npm_package_json%\\..\\scripts\\checks\\html-inline-check.js\" && node \"%npm_package_json%\\..\\scripts\\checks\\ui-wiring.js\" && node \"%npm_package_json%\\..\\scripts\\checks\\frontend-boot.js\"",
     "selftest": "powershell -NoProfile -ExecutionPolicy Bypass -File \"%npm_package_json%\\..\\scripts\\checks\\gate-selftest.ps1\"",
-    "test:mixer:core": "node \"%npm_package_json%\\..\\scripts\\tests\\mixer-core-smoke.js\""
+    "test:mixer:core": "node \"%npm_package_json%\\..\\scripts\\tests\\mixer-core-smoke.js\"",
+    "test:mixer:cue-slots": "node \"%npm_package_json%\\..\\scripts\\tests\\mixer-cue-slots-smoke.js\""
   },
   "engines": {
     "node": ">=22"

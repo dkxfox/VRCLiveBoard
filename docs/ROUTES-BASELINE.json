@@ -5,7 +5,7 @@
     "1": "一级密码(needL1(res) 或 !unlockState.level1 且回 403)",
     "2": "开发者密码(!unlockState.level2 且回 403)"
   },
-  "updatedAt": "2026-12-18",
+  "updatedAt": "2026-12-26",
   "notes": {
     "POST /api/security": "插件安全策略段零级可\"单向收紧/恢复默认\"; 提示词防线等其余字段一级(条目 98 用户拍板)",
     "POST /api/swearfilter": "开关零级; addWords 一级",
@@ -72,6 +72,12 @@
       "m": "GET",
       "p": "/api/env",
       "level": 0
+    },
+    {
+      "m": "GET",
+      "p": "/api/env/cable",
+      "level": 0,
+      "note": "环境检测 CABLE 强制重查：枚举 CABLE Input/Output 类端点; 只读，不安装"
     },
     {
       "m": "GET",
@@ -475,6 +481,18 @@
       "p": "/api/mixer/cue",
       "level": 0,
       "note": "同步 Cue 播放; 文件路径/存在性在 manager 侧校验"
+    },
+    {
+      "m": "POST",
+      "p": "/api/mixer/cue/play-slot",
+      "level": 0,
+      "note": "同步 Cue 单路播放：index 0/1，仅对目标路 trackOn/trackRev，不打断另一路；文件校验同 /api/mixer/cue"
+    },
+    {
+      "m": "POST",
+      "p": "/api/mixer/cue/stop-slot",
+      "level": 0,
+      "note": "同步 Cue 单路停止：只关该路 trackOn，另一路继续"
     },
     {
       "m": "POST",

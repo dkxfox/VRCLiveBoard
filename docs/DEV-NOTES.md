@@ -10,9 +10,9 @@
 ## 1. 项目现状(2026-12-26; v1.4.9「同频」已发布；main 含未发布 1.5 背景动效)
 
 - 最新版本: **v1.4.9「同频」功能版**(2026-12-25 封版；本地产物与 release-audit 见 477)；上一公开版 **v1.4.8「补漏」EA**(2026-10-30，发布点 `04755fd`)。
-- 当前开发窗口: 条目 **349–481**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477；1.5 AGC 源码背景首版见 479，按用户手绘重做为月面反射见 480，取消悬停/增强代码对比度+环境检测去重见 481**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
-- 发布状态: **GitHub Release v1.4.9 已发布**(2026-12-25 15:42 +08，Release id `497069739`，非预发布/已设为 latest；tag 指向 `1fe4168`)。**1.5 的 AGC 源码月面反射背景动效已在 main 落地、未发布**(`docs/FEATURES/F-20261225-01-AGC源码背景.md`；第三轮取消悬停并增强代码对比度，待用户视觉确认)。当前待办: VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收；1.5 背景视觉确认。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
+- 当前开发窗口: 条目 **349–482**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477；1.5 AGC 源码背景首版见 479，按用户手绘重做为月面反射见 480，取消悬停/增强代码对比度+环境检测去重见 481；混音台 CUE 单路播放/停止 + CABLE 环境检查见 482**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
+- 发布状态: **GitHub Release v1.4.9 已发布**(2026-12-25 15:42 +08，Release id `497069739`，非预发布/已设为 latest；tag 指向 `1fe4168`)。**1.5 的 AGC 源码月面反射背景动效已在 main 落地、未发布**(`docs/FEATURES/F-20261225-01-AGC源码背景.md`；第三轮取消悬停并增强代码对比度，待用户视觉确认)；**482 混音台单路 CUE 与环境 CABLE 检查已落 main、未发布**（`docs/FEATURES/F-20261226-01-混音台CUE单路与CABLE检测.md`；待用户实机听感确认）。当前待办: VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收；1.5 背景视觉确认/单路 CUE 听感。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机(2026-12-25 主力机 ROG_STRIX): 系统 Node v24.19.0 / npm 11.17.0 可用; VB-CABLE 已安装, core smoke 26/0。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
 - 项目: VRCLiveBoard —— VRChat OSC 工具, 把电脑状态/正在播放的媒体/公告板/翻译字幕显示到玩家头顶聊天框; 另有 VR 覆盖层键盘、相机运镜等开发工具/插件。
@@ -1538,6 +1538,18 @@
 - 风险/未决: ① 待用户看新截图/实机确认本轮“更显眼的代码月亮”的度；仍 BUILD。② CC BY-SA 3.0 月照许可提醒未变（署名在画布右下，派生遮罩同许可）。③ 性能只测 headless Edge。④ 未改版本号/未重打/未上传 Release；1.4.9 产物不变。
 - 关联: `src/web/public/fx.js` / `app.js` / `index.html`、`scripts/dev/build-agc-bg.js` / `build-moon-mask.py`、`scripts/checks/frontend-boot.js`、`docs/FEATURES/F-20261225-01-AGC源码背景.md`、`docs/ISSUES.md` M-20261226-01。
 
+## 482. 混音台同步 CUE 单路播放/停止 + 播放卡顿治理 + 环境检测 CABLE 检查(2026-12-26)
+- 用户: 「把混音台的两个同步 CUE 增加单独的播放和停止，并优化一下性能，减少播放时的卡顿。这片区域的视觉风格和上面区域统一。CABLE 检查功能添加到环境检测里。」
+- 单路 CUE 交互: 每张 Cue 卡新增 `播放 A` / `停止 A`、`播放 B` / `停止 B`（`data-cue-play` / `data-cue-stop`，同上方 `.mxpBtn`）；右上 `mxpBadge` 显示待播放/播放中/已停止/已结束，进度/状态变化才写 DOM；底部原「同步起播/停止 Cue/清空 Cue」保留为全体同步/停止。A/B 各用同一个 `.mxpCard` 视觉，区头分隔线；`vmCueHint` 改为每路可单独播放/停止、同步起播同一 48k 时钟。
+- 单路后端语义: `POST /api/mixer/cue` 的 files 支持可选 `slot`（UI 固定 0/1）；status 返回 `slots` 与 `tracks[].playing/started`。新增 `POST /api/mixer/cue/play-slot`（活会话且同槽已装时只 `trackOn=true` + `trackRev++`，该路重载重播、另一路不停；无会话/槽路径或loop变更则新组只开目标槽）与 `POST /api/mixer/cue/stop-slot`（只 `trackOn=false`；进度停住，另一路继续；重播从0开始）。`cueStop/cueClear` 清 cueInfo；无 cueInfo 时 cueStatus 不再返回旧 `cue-status.json` 误导空闲页面。
+- C# 引擎（已 `build.bat` 重编）: CueEngine Track 增 Playing/Started/Revision，CueControl 解析 trackOn/trackRev + mtime 缓存；每个10ms块复用一个 `mixBytes` 不再 new byte[]；循环/停止时 Dispose 旧 ISampleProvider；全路停止/播完后正常排空退出（修 `wroteChunk=true` 空转风险）。LiveEngine CueHost 的 LiveCueTrack 增 Enabled/Playing/Started/Revision/AppliedRevision，音频回调只读 Enabled 且 Revision 变时单路重开；command/control 用 mtime 缓存，去掉每100ms读 command 1次+control 2次；status 增 playing/started；`cue.Done=!anyActive` 支持停后再播。Manager `_writeCueControl` 同步单路字段、`setCueTrackGain` 把 UI slot 映射为 trackIndex、新增 `cuePlaySlot/cueStopSlot`。
+- 卡顿根因（已验证）: 前端 `pollCue` 无 single-flight，按钮 `.then(pollCue)` 与已排定 `state.cueTimer` 叠加且旧 timer 从不 clear：旧版 idle 2.2s `/api/mixer/cue/status` 3次；连点3次「停止 Cue」后同窗口2.4s **11次**（每次点击多一条永不清理的 setTimeout 链）；且 setCueProgress 每轮无条件写 style/text。**修复**：pollCue 在途标记 `cuePollBusy/cuePollAgain`、进入即 clearTimeout 旧 cueTimer、完成只保留一条 setTimeout；进度/状态/按钮 disabled 加 `_ptxt/_pct/_st` 缓存。修复后连点3次同样2.2s仅3次（baseline 2；只是单次刷新无累积链）。另清掉 C# 每10ms分配及重复文件 I/O（见上）。
+- CABLE 环境检测: `MixerManager.cableStatus(force)` 用现有 `devices()` 枚举匹配 CABLE Input/Voicemeeter Input/Virtual Audio Cable（render）与 CABLE Output/Voicemeeter Out/Virtual Audio Cable（capture），返回 `{ok,ready,render,capture,checkedAt}`，5s缓存/并发合并；新增 `GET /api/env/cable`（force）并把 `cable` 并行加入 `GET /api/env`。环境表尾新增 `VB-CABLE 虚拟跳线 | 混音台 → VRChat 麦克风（可选） | 已就绪（本机）/未检测到（可选）/只检测到一端 | 检查 CABLE`，按钮 `checkEnvCable` 禁用到「检查中...」后 `renderEnv()` 重绘（仍4行）。本机 `/api/env` 实测 `ready:true, render:"CABLE Input (VB-Audio Virtual Cable)", capture:"CABLE Output (VB-Audio Virtual Cable)"`。三语新增 `vmCuePlay/vmCueStopSlot/vmCueStopped/vmCueSlotPlayHint/vmCueSlotStopHint` 与 `envCable*`，`vmCueHint` 已改。
+- 验证: `node scripts/tests/mixer-cue-slots-smoke.js` **17 PASS/0 FAIL**（fallback 与 LiveEngine 双路径：单路起始只播 A、B 单独开始不影响 A、停 A 后 A 进度冻结 B 继续、A 重播归零、全停 CueEngine 退出、新组只播 B；cableStatus shape+缺失 mock）；`mixer-core-smoke.js` 旧回归 **26/0**。真实浏览器 1920×1080 Edge CDP 隔离实例 UI **10/10**（cueButtonsPresent/playAOnly/playBWithoutStoppingA/stopAOnly/stopAStaysPutBKeepsPlaying/replayARestarts/globalStopResets/pollingNoLeak/cableRowReady/cableCheckCompletes）。环境行 DOM 4 行、CABLE ready、点击检查后回到4行且按钮恢复。
+- 门禁/文档: `frontend-boot.js` 加单路接口/按钮/mxpCueTransport/single-flight/clearTimeout/DOM缓存/CABLE行断言；`smoke.ps1` 加 `/api/env` cable 断言；`package.json` 加 `test:mixer:cue-slots`；`docs/API-MIXER.md` 记新端点/字段/语义/性能；新功能卡 `docs/FEATURES/F-20261226-01-混音台CUE单路与CABLE检测.md`；`ISSUES.md` M-20261226-02（轮询叠加 S3）按已复现根因→FIXED；截图 `docs/FEATURES/assets/mixer-cue-{slots,running,idle}-1920.png`、`env-cable-1920.png`。收尾：提交前 allow-dirty `run-gates.ps1 -Smoke` **15 PASS / 1 FAIL**（仅 GSYNC 未跟踪文件）、新功能卡 `feature-accept` **15 PASS / 0 FAIL**（含新增的 CABLE 断言与单路页面断言）、`npm run test:mixer:cue-slots --silent` **17 PASS / 0 FAIL**；提交后干净树 `run-gates.ps1 -Smoke` **16 PASS / 0 FAIL**、工作区干净并已同步 origin main。
+- 风险/未决: ① 用户实机听感确认（测试用静音 WAV 证明控制/状态/进度，不等于人耳听感）；② 单路改路径/loop 后会按新组只播目标路，可能停掉旧另一路（已写进 API 文档）；③ CABLE 检查仅验证虚拟声卡端点存在，不执行回路音质测试/不安装；④ 未升版本/未打包/未上传 Release，前轮 1.5 背景改动保留。
+- 关联: `src/audio/mixer/engine/{CueEngine,LiveEngine}.cs`、`src/audio/mixer-manager.js`、`src/web/server.js`、`src/web/public/{mixer-page,app,lang}.js`、`scripts/tests/{mixer-core-smoke,mixer-cue-slots-smoke}.js`、`scripts/checks/{frontend-boot,smoke}.ps1`、`docs/API-MIXER.md`、`docs/ISSUES.md` M-20261226-02、`docs/FEATURES/F-20261226-01-混音台CUE单路与CABLE检测.md`。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1682,5 +1694,6 @@
 | 479 | 2026-12-25 | 1.5 背景动效改版: Apollo 11 AGC 登月源码作为「月光」背景 |
 | 480 | 2026-12-25 | 1.5「月光」背景重做: AGC 源码月面反射(EME) — 代码月亮 / 双天线 / 悬停隐秘源码 |
 | 481 | 2026-12-26 | 1.5「月光」背景第三轮: 取消悬停源码 / 代码月亮对比度增强 + 环境检测并发去重 |
+| 482 | 2026-12-26 | 混音台同步 CUE 单路播放/停止 + 播放卡顿治理 + 环境检测 CABLE 检查 |
 
 <!-- DEV-NOTES-INDEX:END -->

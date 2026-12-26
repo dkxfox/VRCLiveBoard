@@ -527,7 +527,19 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     if (mixerSrc.indexOf("tr('vmCueStartTitle')") < 0 || mixerSrc.indexOf("tr('vmCueAtHint')") < 0 || mixerSrc.indexOf("tr('vmTipMute')") < 0) problems.push('混音台 Cue/按钮说明文案接线缺失');
     if (mixerSrc.indexOf('board.appendChild(adv);var cameras=[]') < 0) problems.push('混音台“更多设置”没有移动到 Cue 区域之后');
     if (mixerSrc.indexOf('mxpWarn{display:none') < 0) problems.push('混音台空警告条仍占位');
+    if (mixerSrc.indexOf('/api/mixer/cue/play-slot') < 0 || mixerSrc.indexOf('/api/mixer/cue/stop-slot') < 0 || mixerSrc.indexOf('mxpCueTransport') < 0 || mixerSrc.indexOf("tr('vmCuePlay')") < 0 || mixerSrc.indexOf("tr('vmCueStopSlot')") < 0) problems.push('同步 CUE 每路独立的播放/停止按钮或接口接线缺失');
+    if (mixerSrc.indexOf('state.cuePollBusy') < 0 || mixerSrc.indexOf('clearTimeout(state.cueTimer)') < 0 || mixerSrc.indexOf('state.cuePollAgain=true') < 0) problems.push('同步 CUE 轮询缺少 single-flight/旧 timer 清理：反复点按钮会叠加轮询链');
+    if (mixerSrc.indexOf('c._ptxt!==ptxt') < 0 || mixerSrc.indexOf('c._st!==st') < 0) problems.push('同步 CUE 进度/状态仍在轮询时无条件写 DOM');
   } catch (e) { problems.push('混音台 UI 结构断言异常: ' + e.message); }
+  // 环境检测 CABLE 检查(2026-12-26): /api/env 带 cable, 前端有独立重新检查按钮.
+  try {
+    const rAppCable = fs.readFileSync(path.join(PUB, 'app.js'), 'utf8');
+    const rSrvCable = fs.readFileSync(path.join(ROOT, 'src', 'web', 'server.js'), 'utf8');
+    const rMgrCable = fs.readFileSync(path.join(ROOT, 'src', 'audio', 'mixer-manager.js'), 'utf8');
+    if (rAppCable.indexOf("tr('envCable')") < 0 || rAppCable.indexOf('checkEnvCable') < 0 || rAppCable.indexOf("tr('envCableCheck')") < 0) problems.push('环境检测缺少 CABLE 状态行/独立检查按钮');
+    if (rSrvCable.indexOf("'/api/env/cable'") < 0 || rSrvCable.indexOf('mixer.cableStatus()') < 0) problems.push('/api/env 未接入 CABLE 设备检测或缺少 /api/env/cable');
+    if (rMgrCable.indexOf('async cableStatus(') < 0 || rMgrCable.indexOf('cable input|voicemeeter input|virtual audio cable') < 0) problems.push('MixerManager.cableStatus 缺少 CABLE Input/Output 设备匹配');
+  } catch (e) { problems.push('环境检测 CABLE 断言异常: ' + e.message); }
   // 页内提示条(M-20260911-24): alert 全部换成 note(), 得真能显示出来
   try {
     const { uiJsOrder: order6 } = require('./_ui-files.js');

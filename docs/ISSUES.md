@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-25 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–477）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476；**2026-12-25 v1.4.9「同频」发布前体检与依赖/市场包修复见 M-20261225-01 / DEV-NOTES 477**；**2026-12-26 环境检测重复行已修见 M-20261226-01 / DEV-NOTES 481（1.5 背景 481 同轮）**。
+> **2026-12-25 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–477）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476；**2026-12-25 v1.4.9「同频」发布前体检与依赖/市场包修复见 M-20261225-01 / DEV-NOTES 477**；**2026-12-26 环境检测重复行已修见 M-20261226-01 / DEV-NOTES 481（1.5 背景 481 同轮）；混音台同步 CUE 轮询叠加/卡顿已修见 M-20261226-02 / DEV-NOTES 482**。
 
 ## 卡片模板
 
@@ -34,6 +34,17 @@
 - 改动: `src/web/public/app.js`：`renderEnv` 加 `_envRenderSeq` 请求代际；`await fetch('/api/env')` 后仅当 `seq===_envRenderSeq` 才清空 `envRows` 并回填，旧/慢响应直接丢弃；失败提示也只由最新请求显示。`scripts/checks/frontend-boot.js` 加断言：`seq` 判断必须在清表前，且清表不能在 await 前（防止回归）。
 - 验证: 隔离实测（1920×1080 Edge CDP，未碰用户实例）初始 `#envRows tr`=**3**（Node / 听歌显示 Python / LiveTranslate）；运行中 `Promise.all([renderEnv(),renderEnv(),renderEnv()])` 后再 `reRenderAll()` 仍 **3 行 / 3 个唯一首列**；截图 `docs/FEATURES/assets/env-diagnostics-1920.png`；`run-gates.ps1 -Smoke` 16 PASS / 0 FAIL（含新增 GBOOT 断言），`feature-accept` 15 PASS / 0 FAIL。
 - 关联: DEV-NOTES 481；`src/web/public/app.js`、`scripts/checks/frontend-boot.js`
+
+### M-20261226-02 【S3】同步 CUE 的轮询定时器在每次按钮操作后叠加，越点越频繁、播放/切页更卡
+- 状态: FIXED
+- 严重度: S3（体验：UI 轮询叠加拖慢页面；不做按钮操作时正常）
+- 来源: 用户 2026-12-26「把混音台的两个同步 CUE 增加单独的播放和停止，并优化一下性能，减少播放时的卡顿」。
+- 现象: 同步 Cue 的进度轮询在每点一次播放/停止后变密；反复操作会留下多条并行轮询链，播放时界面/状态更新变卡。C# 侧同时存在 CUE 每声道小对象分配和 100ms 重复读控制文件的开销。
+- 复现: 混音台页 idle 2.2s `/api/mixer/cue/status` 请求 3 次；连续点「停止 Cue」3 次后同一窗口 2.4s 变成 **11 次**。每次 `.then(pollCue)` 时原 `state.cueTimer` 还挂着旧链，`clearTimeout` 从未执行且赋值覆盖旧 ID → 每次操作多一条永不清理的 setTimeout 链。
+- 根因: `pollCue()` 无 single-flight/无清旧 timer，`cStart/cStop` 的 `.then` 各手动 `pollCue()` 与已排定 timer 叠加；`setCueProgress()` 无条件写 style/text；CueEngine 每个 10ms 块 `new byte[3840]`，LiveEngine CueHost 每 100ms 两次读 control 文件 + 每次读 command 文件。
+- 改动: `src/web/public/mixer-page.js`：`pollCue` 加 `state.cuePollBusy/cuePollAgain` single-flight、进入即 `clearTimeout(state.cueTimer)` 并只留一条 setTimeout 链；`setCueProgress` 用 `_ptxt/_pct/_st` 只在变化时写 DOM；单路按钮使用同一修复。C# `CueEngine.cs` 复用 `mixBytes`、循环/停止 Dispose 旧 Provider、全停后正常排空退出；`LiveEngine.cs` CueHost command/control 按 mtime 缓存（原每100ms读 command1次+control2次→仅变化时读），新增单路 control 字段和 Playing/Started 状态（见 F-20261226-01 / DEV-NOTES 482）。
+- 验证: 旧版复现 idle 2.2s 3次→连点3次后 2.4s **11次**；修复后同 3 连点 2.2s **3次**（baseline 2；仅单次刷新无累积链），UI 真浏览器 **10/10**、`mixer-cue-slots-smoke` **17/0**、`mixer-core-smoke` **26/0**，`run-gates.ps1 -Smoke` 通过（见 DEV-NOTES 482）。
+- 关联: DEV-NOTES 482；`src/web/public/mixer-page.js`、`src/audio/mixer-manager.js`、`src/audio/mixer/engine/{LiveEngine,CueEngine}.cs`
 
 ---
 
