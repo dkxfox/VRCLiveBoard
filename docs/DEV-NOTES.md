@@ -10,9 +10,9 @@
 ## 1. 项目现状(2026-12-26; v1.4.9「同频」已发布；main 含未发布 1.5 背景动效)
 
 - 最新版本: **v1.4.9「同频」功能版**(2026-12-25 封版；本地产物与 release-audit 见 477)；上一公开版 **v1.4.8「补漏」EA**(2026-10-30，发布点 `04755fd`)。
-- 当前开发窗口: 条目 **349–482**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
-- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477；1.5 AGC 源码背景首版见 479，按用户手绘重做为月面反射见 480，取消悬停/增强代码对比度+环境检测去重见 481；混音台 CUE 单路播放/停止 + CABLE 环境检查见 482**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
-- 发布状态: **GitHub Release v1.4.9 已发布**(2026-12-25 15:42 +08，Release id `497069739`，非预发布/已设为 latest；tag 指向 `1fe4168`)。**1.5 的 AGC 源码月面反射背景动效已在 main 落地、未发布**(`docs/FEATURES/F-20261225-01-AGC源码背景.md`；第三轮取消悬停并增强代码对比度，待用户视觉确认)；**482 混音台单路 CUE 与环境 CABLE 检查已落 main、未发布**（`docs/FEATURES/F-20261226-01-混音台CUE单路与CABLE检测.md`；待用户实机听感确认）。当前待办: VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收；1.5 背景视觉确认/单路 CUE 听感。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
+- 当前开发窗口: 条目 **349–483**; 更早的 **110–348** 与原 §1 历史已归档到 `docs/DEV-NOTES-ARCHIVE.md`。
+- 当前源码: `14ecb7e` 起(混音台收口 464、桌面版启动修复 465、卡顿修复 466、本地 OCR 退役 467、LM Studio 指引 468、OSCQuery/好友欢迎日志 469、好友欢迎 1.4.0 470、界面优化 471、全量性能体检 472、LiveTranslate v1.0.2 适配 473、语音字幕增强 474、快节奏/回看 475、性能复查 476；**v1.4.9 发布准备/打包审计见 477；1.5 AGC 源码背景首版见 479，按用户手绘重做为月面反射见 480，取消悬停/增强代码对比度+环境检测去重见 481；混音台 CUE 单路播放/停止 + CABLE 环境检查见 482；真实曲库实测+旧 cue-status 过滤见 483**)。`package.json` / `version.json` / `README.md` / `使用说明.txt` / `版本说明.txt` 已统一到 **1.4.9**，1.5.0「月光」仍是 PLANNED。
+- 发布状态: **GitHub Release v1.4.9 已发布**(2026-12-25 15:42 +08，Release id `497069739`，非预发布/已设为 latest；tag 指向 `1fe4168`)。**1.5 的 AGC 源码月面反射背景动效已在 main 落地、未发布**(`docs/FEATURES/F-20261225-01-AGC源码背景.md`；第三轮取消悬停并增强代码对比度，待用户视觉确认)；**482 混音台单路 CUE 与环境 CABLE 检查已落 main、未发布**（`docs/FEATURES/F-20261226-01-混音台CUE单路与CABLE检测.md`；已用 `Z:\曲库` 真实 FLAC/MP3/WAV 验证 15/15，483；待用户实机听感确认）。当前待办: VRChat 内 <100ms 端到端 + 预设/duck/Cue 人工听感验收；1.5 背景视觉确认/单路 CUE 听感。ISSUES 未结项见 `docs/ISSUES.md` 顶部说明。
 - 本机(2026-12-25 主力机 ROG_STRIX): 系统 Node v24.19.0 / npm 11.17.0 可用; VB-CABLE 已安装, core smoke 26/0。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 - 用户: 工业/电气工程师, 非专业程序员; 要求最小改动、人类可预测的行为、中文答复结构(结论 → 证据 → 变更清单 → 未决与风险 → 下一步)。
 - 项目: VRCLiveBoard —— VRChat OSC 工具, 把电脑状态/正在播放的媒体/公告板/翻译字幕显示到玩家头顶聊天框; 另有 VR 覆盖层键盘、相机运镜等开发工具/插件。
@@ -1550,6 +1550,16 @@
 - 风险/未决: ① 用户实机听感确认（测试用静音 WAV 证明控制/状态/进度，不等于人耳听感）；② 单路改路径/loop 后会按新组只播目标路，可能停掉旧另一路（已写进 API 文档）；③ CABLE 检查仅验证虚拟声卡端点存在，不执行回路音质测试/不安装；④ 未升版本/未打包/未上传 Release，前轮 1.5 背景改动保留。
 - 关联: `src/audio/mixer/engine/{CueEngine,LiveEngine}.cs`、`src/audio/mixer-manager.js`、`src/web/server.js`、`src/web/public/{mixer-page,app,lang}.js`、`scripts/tests/{mixer-core-smoke,mixer-cue-slots-smoke}.js`、`scripts/checks/{frontend-boot,smoke}.ps1`、`docs/API-MIXER.md`、`docs/ISSUES.md` M-20261226-02、`docs/FEATURES/F-20261226-01-混音台CUE单路与CABLE检测.md`。
 
+## 483. 用 Z:\曲库 真实音乐实测 CUE 单路/同步与性能，并修新会话首轮旧状态误报(2026-12-26)
+- 用户: 「Z:\曲库 这个我存的音乐文件库，你可以自行测试。」只读使用，未修改任何音乐。
+- 曲库清点(2026-12-26): `Z:\曲库` 1061 文件 / 77,148,321,536 bytes (~71.86 GiB) — 813 FLAC(67.09GB) / 180 MP3(1.71GB) / 57 WAV(3.05GB) / 9 LRC / 1 PKF / 1 JPG。选 `Z:\曲库\下村陽子 - Fantastica!.flac` (23.45s、192000Hz/24bit/2ch、13,957,376B)、`Z:\曲库\Anthesteria - Metro 2033 Main Theme.mp3` (1,669,950B；引擎 durationMs=59220)、`Z:\曲库\【Hi-Res无损】韩小夏&DJsure《其实雨也没多大》完整版“其实雨也没多大 是风在拼命刮~”滚动歌词.wav` (130.22s、44100Hz/16bit/2ch、22,970,654B) 做真实素材（曲名来自实际清单；清单 `%TEMP%\vrcb-audio-manifest.json` 是临时测试文件）。测试输出到 CABLE Input，监听关闭；live 测试把 mic 静音并 micSend=false（未向用户扬声器放音）。未用任意源文件替换音频。
+- 方法: 直接 `MixerManager`（与 `/api/mixer/cue/*` 同一 manager 路径）跑 fallback CueEngine 与 LiveEngine CueHost 双路径；状态取 `cueStatus().data.tracks`（playing/started/progress/durationMs）和 `data.level`；每次用真实曲目而非静音 WAV；CPU 用 Windows 进程 CPU 差值。
+- 真实素材结果: 真实曲目回归 **15 PASS / 0 FAIL**。① fallback：hi-res FLAC 单路真实出声(level>0.0005)→4.7s 窗口 measured rate **1.023x**（用引擎报告的 durationMs 23000 计算；FLAC 文件本身 23.453s 被引擎截断到 23s 整数，故比率略 >1；实测音频进度稳定）；FLAC 引擎子进程 CPU **0.094s/4.7s≈2.0% 单核**（关闭监听）；加 B=MP3 后两路均 playing、level>0.0005、FLAC 不停；停 A 后 A 进度冻结、B 实时推进；重播 A 后 A 从 0 重新开始、B 不重置；WAV 真实曲子也可播（durationMs>120000、playing）。② live CueHost：hi-res FLAC 能播且实时率在 0.92~1.08；B=MP3 单路加入 A 不停；停 A 留 B；重播 A；全过。
+- **新发现问题并修**(ISSUES M-20261226-03): 真实曲子重开新 CUE 会话后的首个 `cueStatus()` 轮询，backend 返回的还是上一轮 `cue-status.json`（旧两路 playing/进度），虽很快（~200ms 后）会被新 CueEngine 状态覆盖，但 UI 新徽标会闪旧值。根因：manager 设新 `cueInfo.startedAt` 后、引擎首次写盘前，`cueStatus()` 只判 `cueInfo` 非空不比较状态文件归属；且 Live status 之前没有 `startedAt`。修：`mixer-manager.cueStatus()` 的 live/fallback 均要求 `data.startedAt` 为数值且 `>= cueInfo.startedAt`，否则 data=null；`LiveEngine.WriteStatus` 增 `startedAt`（`LiveCue.StartedAt`）并重编 exe。修后重跑真实曲库测试 15/15。
+- 收尾/回归: 重编 `VirtualMixerEngine.exe`；`scripts/tests/mixer-cue-slots-smoke.js` **17/0**、`mixer-core-smoke.js` **26/0**（修后复跑）；本轮临时改动范围仅 tracked mods，allow-dirty `run-gates.ps1` 15 PASS/0 FAIL（GNOTES 140条到483）；提交后干净树 `run-gates.ps1 -Smoke` 16 PASS/0 FAIL、工作区干净并与 origin main 同步。临时文件 `%TEMP%\vrcb-audio-manifest.json`、`vrcb-real-music-test.js`、`vrcb-real-music-test-result.txt` 只是验证脚本，不入库。
+- 风险/未决: 测试的是状态/进度/CPU/电平与受控设备路径，不是人耳听音乐的主观感受；仍需用户用扬声器/耳机实际听是否有残余卡顿。CABLE 输出测试可能被 Windows 共享模式/设备链延迟影响（本轮只读进度，不做延迟测量）。真实曲目来自用户曲库，仅作本地测试，不随仓库分发任何音频。
+- 关联: `src/audio/mixer-manager.js`（cueStatus startedAt filter）、`src/audio/mixer/engine/{LiveEngine,CueEngine}.cs`、`VirtualMixerEngine.exe`；`docs/ISSUES.md` M-20261226-03；`F-20261226-01-混音台CUE单路与CABLE检测.md`。
+
 <!-- DEV-NOTES-INDEX:BEGIN —— 由 `node scripts/checks/dev-notes-index.js --update` 生成, 勿手工编辑; GNOTES 门禁会比对 -->
 
 ## 附录: 条目索引(自动生成, 勿手工编辑)
@@ -1695,5 +1705,6 @@
 | 480 | 2026-12-25 | 1.5「月光」背景重做: AGC 源码月面反射(EME) — 代码月亮 / 双天线 / 悬停隐秘源码 |
 | 481 | 2026-12-26 | 1.5「月光」背景第三轮: 取消悬停源码 / 代码月亮对比度增强 + 环境检测并发去重 |
 | 482 | 2026-12-26 | 混音台同步 CUE 单路播放/停止 + 播放卡顿治理 + 环境检测 CABLE 检查 |
+| 483 | 2026-12-26 | 用 Z:\曲库 真实音乐实测 CUE 单路/同步与性能，并修新会话首轮旧状态误报 |
 
 <!-- DEV-NOTES-INDEX:END -->

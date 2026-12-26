@@ -681,7 +681,7 @@ internal static class LiveEngine
                     }
                 }
                 tracksJson.Append(']');
-                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (run ? "true" : "false") + ",\"loading\":" + (loading ? "true" : "false") + ",\"frames\":" + f + ",\"durationMs\":" + (d * 1000L / Rate) + ",\"progress\":" + CaptureTest.F(p) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(c == null ? "" : c.Files) + "\",\"tracks\":" + tracksJson + ",\"error\":\"" + CaptureTest.J(err) + "\",\"monitor\":" + ((c != null && c.Monitor) ? "true" : "false") + ",\"duck\":" + ((c != null && c.DuckEnabled) ? "true" : "false") + "}");
+                CaptureTest.WriteText(path, "{\"ok\":true,\"running\":" + (run ? "true" : "false") + ",\"startedAt\":" + (c == null ? "0" : c.StartedAt.ToString()) + ",\"loading\":" + (loading ? "true" : "false") + ",\"frames\":" + f + ",\"durationMs\":" + (d * 1000L / Rate) + ",\"progress\":" + CaptureTest.F(p) + ",\"level\":" + CaptureTest.F(lv) + ",\"files\":\"" + CaptureTest.J(c == null ? "" : c.Files) + "\",\"tracks\":" + tracksJson + ",\"error\":\"" + CaptureTest.J(err) + "\",\"monitor\":" + ((c != null && c.Monitor) ? "true" : "false") + ",\"duck\":" + ((c != null && c.DuckEnabled) ? "true" : "false") + "}");
             }
             catch { }
         }

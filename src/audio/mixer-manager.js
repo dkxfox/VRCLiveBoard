@@ -544,12 +544,14 @@ class MixerManager {
       var data = null;
       try { data = JSON.parse(await fs.promises.readFile(liveCueStatusPath(), 'utf8')); } catch (e) {}
       if (!this.cueInfo) data = null;
+      else if (data && (typeof data.startedAt !== 'number' || typeof this.cueInfo.startedAt !== 'number' || data.startedAt < this.cueInfo.startedAt)) data = null;
       return { ok: true, running: !!(data && data.running), files: this.cueInfo ? this.cueInfo.files : (data && data.files ? String(data.files).split('|').filter(Boolean) : []), startedAt: this.cueInfo ? this.cueInfo.startedAt : null, leadMs: this.cueInfo ? this.cueInfo.leadMs : null, loops: this.cueInfo ? this.cueInfo.loops : [], slots: this.cueInfo ? this.cueInfo.slots : [], trackOn: this.cueInfo ? this.cueInfo.trackOn : [], cameraSync: this.cueInfo ? !!this.cueInfo.cameraSync : false, data: data, live: true };
     }
     var running = !!(this.cueChild && this.cueChild.exitCode === null);
     var data2 = null;
     try { data2 = JSON.parse(await fs.promises.readFile(path.join(DATA_DIR, 'cue-status.json'), 'utf8')); } catch (e) {}
     if (!this.cueInfo) data2 = null;
+    else if (data2 && (typeof data2.startedAt !== 'number' || typeof this.cueInfo.startedAt !== 'number' || data2.startedAt < this.cueInfo.startedAt)) data2 = null;
     return { ok: true, running: running, files: this.cueInfo ? this.cueInfo.files : [], startedAt: this.cueInfo ? this.cueInfo.startedAt : null, leadMs: this.cueInfo ? this.cueInfo.leadMs : null, loops: this.cueInfo ? this.cueInfo.loops : [], slots: this.cueInfo ? this.cueInfo.slots : [], trackOn: this.cueInfo ? this.cueInfo.trackOn : [], cameraSync: this.cueInfo ? !!this.cueInfo.cameraSync : false, data: data2 };
   }
 

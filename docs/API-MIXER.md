@@ -95,6 +95,7 @@
 - `tracks[]`：每行含 `path/durationMs/loop/done/playing/started/progress`；循环行进度回绕，非循环行播完 `progress=1`。
 - 2026-12-26 单路控制：`slot` 可选（UI 固定发 0=A、1=B）。`POST /api/mixer/cue/play-slot` 若当前 CUE 会话仍活着且该 slot 已装载（同路径/同 loop）→ 只递增该路 `trackRev`，引擎重新打开并从头播放这一路，另一路进度不受影响；若没有活会话或槽文件变了 → 新建一组（只把目标 slot 设为 `trackOn=true`，其余已给文件预装但 stopped）。
 - `POST /api/mixer/cue/stop-slot` 只把该路 `trackOn` 设 0：该路 `playing=false`，进度停在当前 `frames`；另一路继续。再次 `play-slot` 该路会 `started=false`、从 0 重放。全部路停止后 CueEngine 排空缓冲退出，LiveEngine 保留当前 cue 对象供再次单路/同步起播（`cue.Done=true`）。
+- `GET /api/mixer/cue/status` 的 `data` 只在状态文件属于当前 `cueInfo` 时返回（`data.startedAt` 须为数值且 `>= cueInfo.startedAt`，live/fallback 同）；新会话尚未写出首轮状态时先返回 `data:null`，不会短暂显示上一轮旧进度。
 - 批量 `POST /api/mixer/cue` 仍是「同步起播/整体替换」：传了 `slot` 的文件一起从同一 48kHz 时钟的同一帧起播，目标偏差 ≤20ms；不传 `slot` 时保持旧行为（按数组序当作 0,1…）。`startSlot` 只在 manager 内部/单路新会话使用；普通调用不要传。
 - `/api/env` 的 `cable` 字段：`{ok, ready, render, capture, checkedAt}`（`ready` 要求找到 CABLE Input 类输出与 CABLE Output 类输入）；`GET /api/env/cable` 强制重新枚举设备并返回同形对象。
 

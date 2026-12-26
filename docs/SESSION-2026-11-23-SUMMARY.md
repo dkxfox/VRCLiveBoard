@@ -1,7 +1,7 @@
 # SESSION 进度总结（最后更新 2026-12-25；文件名沿用 2026-11-23）
 
 > 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–477** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
-> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计；478 LiveTranslate 本机升级安装；479 1.5 AGC 登月源码背景；480 月光月面反射背景重构；481 取消悬停/代码对比度增强/环境检测去重；482 混音台同步 CUE 单路播放/停止+CABLE 环境检查**；之后提交以 `git log` / `git status` 为准）。
+> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计；478 LiveTranslate 本机升级安装；479 1.5 AGC 登月源码背景；480 月光月面反射背景重构；481 取消悬停/代码对比度增强/环境检测去重；482 混音台同步 CUE 单路播放/停止+CABLE 环境检查；483 真实曲库实测+旧 cue-status 归属过滤**；之后提交以 `git log` / `git status` 为准）。
 > **v1.4.9「同频」已发布（2026-12-25 15:42 +08，GitHub Release id `497069739`，latest/非预发布）**：三个资产的 GitHub digest 与本地一致，发布地址 https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.9 ；混音台与 11-23 起的开发内容进入正式发行包；本地产物位于 `dist\公开版\`，校验值追记在 `docs/RELEASE-ASSETS.json`。1.5.0「月光」仍是后续 PLANNED 主题卡。
 > 本机（2026-12-25 主力机 ROG_STRIX）：系统 Node v24.19.0 + npm 11.17.0 可用；VB-CABLE 已安装，`mixer-core-smoke` 26 PASS / 0 FAIL。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 
@@ -36,6 +36,9 @@
   - 卡顿根因：前端 `pollCue` 没有 single-flight/clearTimeout 旧链，button `.then(pollCue)` 叠加长期 timer；旧版 idle 2.2s 3次 → 连点3次后2.4s **11次** status 请求；修后2.2s 3次（baseline 2，仅单次刷新）。DOM 进度/状态加缓存只在变化时写。
   - CABLE：`MixerManager.cableStatus`、`GET /api/env/cable`、`/api/env.cable`；环境表新增 `VB-CABLE 虚拟跳线` 行+「检查 CABLE」按钮，实测本机 ready=true（CABLE Input/CABLE Output 两个端点名）。
   - 验证：真浏览器 UI **10/10**；`mixer-cue-slots-smoke` **17/0**；`mixer-core-smoke` **26/0**；加 GBOOT/smoke 断言。**仍 BUILD，待用户实机听感确认；未升版本/未打包/未上传。**
+
+- **真实曲库实测（2026-12-26，DEV-NOTES 483 / ISSUES M-20261226-03）**：用户提供 `Z:\曲库`（1061 文件/71.86 GiB，813 FLAC +180 MP3 +57 WAV 等，只读）用于自测。用真实 `下村陽子 - Fantastica!.flac`(23.45s/192k/24bit)、MP3 `Anthesteria - Metro 2033 Main Theme.mp3`(59.22s)、WAV《其实雨也没多大》(130.22s) 在 fallback CueEngine 与 live CueHost 双路径走单路/同步控制：**15 PASS/0 FAIL**；真实电平>0.0005；hi-res FLAC 单播约1.02x实时（status截断23s）；FLAC 子进程 CPU 0.094s/4.7s≈2.0%单核；B MP3 加入 A 不停→停A冻结B前进→重播A归零B不重置→WAV 可播。首次发现新会话首轮 `cueStatus()` 还会读到上一轮 `cue-status.json`：`MixerManager.cueStatus()` 加 `startedAt>=cueInfo.startedAt` 归属过滤，`LiveEngine.WriteStatus` 增 startedAt；修复后 15/15。人耳主观确认仍待用户。
+
 
 ## 1. 已完成功能
 
@@ -112,7 +115,7 @@
 3. 1.5.0「月光」按主题卡继续规划/开发（本版是 1.4.x 功能版，未占用 1.5.0）。
 4. **上传授权门禁（用户 2026-12-25 明确要求）**：以后只有用户明确说要上传/发布到 GitHub 才可创建 Release 或上传资产；“准备发布”“审计通过”不是授权。用户已确认 v1.4.9 不撤回；详见 PROCESS-03 §2 与 DEV-NOTES 477 第 9 条。
 5. **1.5 月面反射背景已落 main（未发布）**：第三轮（481）已按反馈取消悬停源码、提高纯代码月亮的文字对比度、修好环境检测重复行；请用户看新截图（实页/无UI纯场景/环境检测）并确认。之后再决定是否继续改启动动画/其它 1.5 动效，并按 1.5 版本收口流程走。
-6. **混音台同步 CUE 单路播放/停止 + CABLE 环境检查已落 main（未发布，482）**：请用户实机用混音台测试 A/B 各自播放、停止、重播与同步起播，确认听感卡顿是否改善；环境检测的 CABLE 行在本机显示已就绪，可点「检查 CABLE」重查。
+6. **混音台同步 CUE 单路播放/停止 + CABLE 环境检查已落 main（未发布，482；真实曲库实测 483）**：已用 `Z:\曲库` 的 192k/24bit FLAC、MP3、WAV 走 fallback/live 双路径 15/15 通过；请用户仍用扬声器/耳机确认主观听感，并在环境检测查看 CABLE 行（本机已就绪，可点「检查 CABLE」重查）。
 
 ## 5. 关键入口
 

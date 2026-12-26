@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-25 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–477）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476；**2026-12-25 v1.4.9「同频」发布前体检与依赖/市场包修复见 M-20261225-01 / DEV-NOTES 477**；**2026-12-26 环境检测重复行已修见 M-20261226-01 / DEV-NOTES 481（1.5 背景 481 同轮）；混音台同步 CUE 轮询叠加/卡顿已修见 M-20261226-02 / DEV-NOTES 482**。
+> **2026-12-25 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–477）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476；**2026-12-25 v1.4.9「同频」发布前体检与依赖/市场包修复见 M-20261225-01 / DEV-NOTES 477**；**2026-12-26 环境检测重复行已修见 M-20261226-01 / DEV-NOTES 481（1.5 背景 481 同轮）；混音台同步 CUE 轮询叠加/卡顿已修见 M-20261226-02 / DEV-NOTES 482；真实曲库实测又发现新会话首轮旧 cue-status 的短暂误报，M-20261226-03 已修 / DEV-NOTES 483**。
 
 ## 卡片模板
 
@@ -45,6 +45,16 @@
 - 改动: `src/web/public/mixer-page.js`：`pollCue` 加 `state.cuePollBusy/cuePollAgain` single-flight、进入即 `clearTimeout(state.cueTimer)` 并只留一条 setTimeout 链；`setCueProgress` 用 `_ptxt/_pct/_st` 只在变化时写 DOM；单路按钮使用同一修复。C# `CueEngine.cs` 复用 `mixBytes`、循环/停止 Dispose 旧 Provider、全停后正常排空退出；`LiveEngine.cs` CueHost command/control 按 mtime 缓存（原每100ms读 command1次+control2次→仅变化时读），新增单路 control 字段和 Playing/Started 状态（见 F-20261226-01 / DEV-NOTES 482）。
 - 验证: 旧版复现 idle 2.2s 3次→连点3次后 2.4s **11次**；修复后同 3 连点 2.2s **3次**（baseline 2；仅单次刷新无累积链），UI 真浏览器 **10/10**、`mixer-cue-slots-smoke` **17/0**、`mixer-core-smoke` **26/0**，`run-gates.ps1 -Smoke` 通过（见 DEV-NOTES 482）。
 - 关联: DEV-NOTES 482；`src/web/public/mixer-page.js`、`src/audio/mixer-manager.js`、`src/audio/mixer/engine/{LiveEngine,CueEngine}.cs`
+
+### M-20261226-03 【S3】上一轮 CUE 的 cue-status.json 在新会话首轮轮询被当成当前状态，短暂显示旧进度/旧“播放中”
+- 状态: FIXED
+- 严重度: S3（体验：新建/重开 CUE 后最多 ~200ms 的旧状态闪烁；不影响实际声音）
+- 来源: 2026-12-26 用户提供 `Z:\曲库` 让自行实测；真实曲目自动化测试首轮发现 `cueStatus()` 返回过期的两路 playing 状态。
+- 现象: 先跑完/停掉一组 CUE，再 `cue(...)` 新会话，新 manager 的 `cueInfo` 已是新单路（A 播放、B 待播），但 `cueStatus().data` 仍是上一轮的 `cue-status.json`（两路 playing、旧 progress），随后才变正确。UI 新徽标/进度可能闪一下旧值。
+- 根因: manager 设置新 `cueInfo.startedAt` 后，`CueEngine` 要等启动+状态 Timer 首次写盘才覆盖 `cue-status.json`；`cueStatus()` 只检查 `cueInfo` 是否为空，没有校验状态文件是否属于这一轮。`LiveEngine` 的 live cue status 之前没写 `startedAt`，也无法校验。（`CueEngine` 本来已有 startedAt。）
+- 改动: `src/audio/mixer-manager.js` `cueStatus()` 的 live/fallback 两条分支：`data.startedAt` 必须为数值且 `>= cueInfo.startedAt`，否则将 data 视为 null（UI 保持旧状态直到新状态到来/或 Idle）；`src/audio/mixer/engine/LiveEngine.cs` `WriteStatus` 增 `startedAt` 字段（读取 `LiveCue.StartedAt`）并重编 exe。
+- 验证: 用 `Z:\曲库` 真实 192k/24bit FLAC、MP3、WAV 复跑：新会话首轮不再返回上一轮两路播放状态（`waitFor` 等到新 `playing` 后返回，15/15 PASS）；旧 core 26/0；详见 DEV-NOTES 483。
+- 关联: DEV-NOTES 483；`src/audio/mixer-manager.js`、`src/audio/mixer/engine/LiveEngine.cs`、`VirtualMixerEngine.exe`、`scripts/tests/mixer-cue-slots-smoke.js`
 
 ---
 
