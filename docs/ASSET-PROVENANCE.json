@@ -27,7 +27,7 @@
       "source": "用户 2026-12-25 放在项目根目录的 FullMoon2010.jpg（原图归档 docs/FEATURES/assets/FullMoon2010.jpg）；来源 Wikimedia Commons File:FullMoon2010.jpg，摄影 Gregory H. Revera，https://commons.wikimedia.org/wiki/File:FullMoon2010.jpg",
       "license": "CC BY-SA 3.0 Unported — https://creativecommons.org/licenses/by-sa/3.0/ ；署名 Gregory H. Revera；已裁剪/缩放/亮度转 alpha 改编，派生遮罩同许可",
       "confirmedBy": "dkxfox(用户, 2026-12-25)",
-      "note": "运行时 src/web/public/agc-moon-mask.png 为 512×512、196351 bytes；脚本 scripts/dev/build-moon-mask.py；画布右下角保留 MOON PHOTO: GREGORY H. REVERA · CC BY-SA 3.0 · ADAPTED。原图 2.14MB 只在 docs，不进包。"
+      "note": "运行时 src/web/public/agc-moon-mask.png 为 512×512、213934 bytes（2026-12-26 第三轮增强暗部/亮部对比）；脚本 scripts/dev/build-moon-mask.py；画布右下角保留 MOON PHOTO: GREGORY H. REVERA · CC BY-SA 3.0 · ADAPTED。原图 2.14MB 只在 docs，不进包。"
     }
   ]
 }

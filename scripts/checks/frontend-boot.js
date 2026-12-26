@@ -625,6 +625,9 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
     if (rFx.indexOf('requestAnimationFrame') >= 0 || rFx.indexOf('setTimeout(tick') < 0 || rFx.indexOf('document.hasFocus()') < 0) problems.push('fx.js 又用回常驻 rAF 或未做失焦暂停');
     if (rIdx.indexOf('breathe') >= 0) problems.push('index.html 重新引入 breathe 无限 CSS 动画(软件渲染强制整页重绘)');
     if (rApp.indexOf('_statusBusy') < 0 || rApp.indexOf('clearInterval(probeTimer)') < 0 || rApp.indexOf('longFrames.length<120') < 0) problems.push('前端状态轮询防重入或特殊视频 interval 清理缺失');
+    const envSeqIdx = rApp.indexOf('var _envRenderSeq=0;');
+    const envSeqSnip = envSeqIdx < 0 ? '' : rApp.slice(envSeqIdx, envSeqIdx + 760);
+    if (envSeqIdx < 0 || envSeqSnip.indexOf('if(!e||seq!==_envRenderSeq)return;') < 0 || envSeqSnip.indexOf("tb.innerHTML='';", envSeqSnip.indexOf("await (await fetch('/api/env'))")) < 0) problems.push('renderEnv 又会在 await 前清表/允许旧响应回填: 启动并发会重复显示两套环境检测行');
     if (rApp.indexOf("fetch('/api/diag/perf',{method:'POST'") < 0) problems.push('特殊视频开始前没有按需 arm 性能取证');
     if (rMix.indexOf('meterLists()') < 0 || rMix.indexOf('state.running?50:1000') < 0) problems.push('混音台 meter 轮询/元素缓存优化丢失');
     if (rSplashTest.indexOf('var iv=0;var t=setTimeout') < 0) problems.push('startup-test 预览 iframe 的 interval 仍可能泄漏');
@@ -644,27 +647,18 @@ const SEA = { c1: '#f59e0b', c2: '#f87171', greet: '秋意渐浓', deco: '🍂' 
       }
     }
     if (rIdx.indexOf('<script src="/agc-bg-data.js"></script><script src="/fx.js"></script>') < 0) problems.push('index.html 未在 fx.js 前加载 agc-bg-data.js');
-    if (rFx.indexOf('window.__VRCB_AGC_BG') < 0 || rFx.indexOf('fillText(') < 0 || rFx.indexOf('boostUntil?60:240') < 0) problems.push('fx.js 未使用 AGC 数据绘制或缺少 4fps/15fps 节流');
+    if (rFx.indexOf('window.__VRCB_AGC_BG') < 0 || rFx.indexOf('fillText(') < 0 || rFx.indexOf('schedule(240)') < 0) problems.push('fx.js 未使用 AGC 数据绘制或缺少 4fps 节流');
     if (rFx.indexOf('prefers-reduced-motion') < 0 || rFx.indexOf('document.hidden') < 0) problems.push('AGC 背景缺少 reduced-motion / 隐藏页暂停');
-    // 1.5「月光」月面反射构图: 月面遮罩来自用户提供的 CC BY-SA 3.0 月球照片; 源码悬停彩蛋必须与归档原文逐行一致
+    // 1.5「月光」月面反射构图: 月照只提供 CC BY-SA 3.0 轮廓/亮度 alpha 遮罩; 代码月亮无鼠标交互(2026-12-26 用户取消悬停源码)
     try {
       const moonMaskStat = fs.statSync(path.join(PUB, 'agc-moon-mask.png'));
       const moonMaskHead = fs.readFileSync(path.join(PUB, 'agc-moon-mask.png')).subarray(0, 24);
       if (moonMaskHead.readUInt32BE(16) !== 512 || moonMaskHead.readUInt32BE(20) !== 512 || moonMaskStat.size > 260000) problems.push('agc-moon-mask.png 必须是从 FullMoon2010.jpg 派生的 <=260KB / 512px 月面遮罩');
-      const aHid = agcBg && agcBg.hidden;
-      if (!aHid || !aHid.left || !aHid.right) problems.push('AGC 背景缺少月面反射路径的隐藏源码摘录');
-      else for (const side of ['left', 'right']) {
-        const hd = aHid[side]; const want = [];
-        for (const [from, to] of hd.ranges) {
-          const src = fs.readFileSync(path.join(ROOT, 'docs', 'AGC-APOLLO-11', hd.source, hd.file), 'utf8').replace(/^\uFEFF/, '').split(/\r?\n/);
-          for (let i = from - 1; i < to; i++) want.push(src[i].replace(/\t/g, '    ').replace(/\s+$/, ''));
-        }
-        if (JSON.stringify(want) !== JSON.stringify(hd.lines)) problems.push('AGC 隐藏源码摘录与归档原文不一致: ' + hd.source + '/' + hd.file);
-      }
-      if (!aHid || !aHid.left || !aHid.right || !aHid.left.lines.join('\n').includes('S-BAND ANTENNA') || !aHid.right.lines.join('\n').includes('V 64 E GETS US HERE')) problems.push('AGC 隐藏源码摘录缺少 LM/CM S-BAND ANTENNA R05 的关键原文');
-      if (rFx.indexOf('agc-moon-mask.png') < 0 || rFx.indexOf('S-BAND ANTENNA') < 0 || rFx.indexOf("addEventListener('mousemove'") < 0 || rFx.indexOf('__fxMetrics') < 0) problems.push('fx.js 未用月面遮罩/月面反射路径/路径悬停隐藏源码的契约');
-      if (rIdx.indexOf('id="emeCode"') < 0 || rIdx.indexOf('id="emeCodeText"') < 0 || rIdx.indexOf('#emeCode[hidden]{display:none}') < 0) problems.push('index.html 缺少月面反射路径的隐藏源码悬停浮层');
-    } catch (e) { problems.push('月面遮罩/隐藏源码断言异常: ' + e.message); }
+      if (agcBg && agcBg.hidden) problems.push('AGC 数据又带回了已取消的 hover-only hidden 摘录');
+      if (rFx.indexOf('agc-moon-mask.png') < 0 || rFx.indexOf('__fxMetrics') < 0) problems.push('fx.js 未用月面遮罩或缺少只读诊断');
+      if (rFx.indexOf('mousemove') >= 0 || rFx.indexOf('emeCode') >= 0 || rIdx.indexOf('emeCode') >= 0) problems.push('月面反射背景已取消悬停源码，fx.js/index.html 又出现鼠标交互/隐藏源码浮层');
+      if (rFx.indexOf("b.globalAlpha=.15") >= 0) problems.push('代码月亮又叠回照片底纹(用户要求由代码本身明暗组成月亮)');
+    } catch (e) { problems.push('月面遮罩/无悬停断言异常: ' + e.message); }
   } catch (e) { problems.push('性能回归约束断言异常: ' + e.message); }
 
   // LiveTranslate v1.0.2 适配约束(2026-12-22): 新数据目录/按天 TXT/状态读取必须走统一兼容层, 下载按钮指向 GitHub Releases.

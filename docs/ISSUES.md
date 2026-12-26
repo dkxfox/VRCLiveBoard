@@ -2,7 +2,7 @@
 
 > GitHub Issues 已关闭(问题清单不对外),使用者反馈走群/私聊,由维护者登记到这里。
 > 规则:**先登记再动手**;没有复现步骤的标 `NEED-REPRO` 并回问;修完必须写"验证方式"。
-> **2026-12-25 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–477）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476；**2026-12-25 v1.4.9「同频」发布前体检与依赖/市场包修复见 M-20261225-01 / DEV-NOTES 477**。
+> **2026-12-25 核对**：`## 历史问题账` 为 2026-11 及以前的分区（17 张卡中 15 张已 FIXED），不要直接当未结清单。当前真正未结：M-20260904-01(OPEN)、M-20260903-06(NEED-REPRO)、M-20260925-08(OPEN) 与 V-20260927-01(PLANNED)。2026-11-23 起的混音台反馈按 DEV-NOTES 记录（当前收口见 468–477）；M-20260928-01 本地 OCR 处置已落地（M-20261218-01 / DEV-NOTES 467）；2026-12-19 新增 OSC 状态误判/好友欢迎触发问题（M-20261219-01/02 / DEV-NOTES 469）与好友欢迎多人连进升级（M-20261219-03 / DEV-NOTES 470）；2026-12-20 全量性能体检见 M-20261220-01 / DEV-NOTES 472；2026-12-22 依赖 LiveTranslate v1.0.2 适配见 M-20261222-01 / DEV-NOTES 473，语音字幕显示增强见 M-20261222-02 / DEV-NOTES 474，快节奏丢上下文/回看缓冲见 M-20261222-03 / DEV-NOTES 475，性能与缺陷复查见 M-20261222-04 / DEV-NOTES 476；**2026-12-25 v1.4.9「同频」发布前体检与依赖/市场包修复见 M-20261225-01 / DEV-NOTES 477**；**2026-12-26 环境检测重复行已修见 M-20261226-01 / DEV-NOTES 481（1.5 背景 481 同轮）**。
 
 ## 卡片模板
 
@@ -19,6 +19,21 @@
 - 验证: GATES SUMMARY / 专项断言 / 用户确认
 - 关联: DEV-NOTES 条目号、commit
 ```
+
+---
+
+## 2026-12-26 环境检测重复行（已修复）
+
+### M-20261226-01 【S3】环境检测在启动时把 Node/Python/LiveTranslate 三行各显示两遍
+- 状态: FIXED
+- 严重度: S3（可见界面错乱；不影响实际检测结果或依赖安装）
+- 来源: 用户 2026-12-26 截图反馈「把环境监测里这些重复的处理一下」。
+- 现象: 环境检测表格里 `运行环境(Node)`、`听歌显示(Python)`、`LiveTranslate(语音字幕)` 三项各出现两次，共六行。
+- 复现: 打开控制台 → 环境检测页；启动阶段 `app.js` 底部的 `loadPages();loadPlugins();renderEnv();…` 与 `app-security.js` 初次 `reRenderAll()` 里的 `renderEnv()` 并发。
+- 根因: `renderEnv()` 在 `await fetch('/api/env')` **之前**执行 `tb.innerHTML=''`。两次调用都先清空并同时等待，随后两个响应各自把三行 append 进同一个 tbody → 六行。与网络延迟无关，本地也会出现。
+- 改动: `src/web/public/app.js`：`renderEnv` 加 `_envRenderSeq` 请求代际；`await fetch('/api/env')` 后仅当 `seq===_envRenderSeq` 才清空 `envRows` 并回填，旧/慢响应直接丢弃；失败提示也只由最新请求显示。`scripts/checks/frontend-boot.js` 加断言：`seq` 判断必须在清表前，且清表不能在 await 前（防止回归）。
+- 验证: 隔离实测（1920×1080 Edge CDP，未碰用户实例）初始 `#envRows tr`=**3**（Node / 听歌显示 Python / LiveTranslate）；运行中 `Promise.all([renderEnv(),renderEnv(),renderEnv()])` 后再 `reRenderAll()` 仍 **3 行 / 3 个唯一首列**；截图 `docs/FEATURES/assets/env-diagnostics-1920.png`；`run-gates.ps1 -Smoke` 16 PASS / 0 FAIL（含新增 GBOOT 断言），`feature-accept` 15 PASS / 0 FAIL。
+- 关联: DEV-NOTES 481；`src/web/public/app.js`、`scripts/checks/frontend-boot.js`
 
 ---
 

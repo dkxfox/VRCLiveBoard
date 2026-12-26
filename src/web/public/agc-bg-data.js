@@ -9,48 +9,6 @@
     "upstreamCommit": "d2474c779319edc653d745d397222b99431ca57f",
     "license": "Public Domain Mark 1.0",
     "note": "Verbatim excerpts from the Apollo 11 Guidance Computer transcriptions. Tabs expanded to four spaces; no other text changes.",
-    "hidden": {
-      "left": {
-        "source": "Luminary099",
-        "file": "S-BAND_ANTENNA_FOR_LM.agc",
-        "label": "R05 · S-BAND ANTENNA FOR LM",
-        "ranges": [
-          [
-            38,
-            39
-          ],
-          [
-            46,
-            46
-          ]
-        ],
-        "lines": [
-          "#     THE S-BAND ANTENNA ROUTINE, R05, COMPUTES AND DISPLAYS THE PITCH AND",
-          "# YAW ANTENNA GIMBAL ANGLES REQUIRED TO POINT THE LM STEERABLE ANTENNA",
-          "# TO CALL SUBROUTINE, ASTRONAUT KEYS IN V 64 E"
-        ]
-      },
-      "right": {
-        "source": "Comanche055",
-        "file": "S-BAND_ANTENNA_FOR_CM.agc",
-        "label": "R05 · S-BAND ANTENNA FOR CM",
-        "ranges": [
-          [
-            32,
-            32
-          ],
-          [
-            41,
-            42
-          ]
-        ],
-        "lines": [
-          "# S-BAND ANTENNA FOR CM",
-          "SBANDANT    TC    BANKCALL    # V 64 E GETS US HERE",
-          "        CADR    R02BOTH        # CHECK IF IMU IS ON AND ALIGNED"
-        ]
-      }
-    },
     "streams": [
       {
         "source": "Luminary099",

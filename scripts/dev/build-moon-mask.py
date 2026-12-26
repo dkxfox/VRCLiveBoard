@@ -28,10 +28,10 @@ shape = Image.fromarray(((lum > 6.0) * 255).astype(np.uint8), 'L')
 shape = shape.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5)).filter(ImageFilter.GaussianBlur(0.72))
 shape_a = np.asarray(shape).astype(np.float32) / 255.0
 
-# Luminance modulation: dark maria keep a visible floor (code still forms the whole disc),
-# bright highlands/rays make code denser and brighter, so the photo's real lunar detail survives.
-texture = np.clip((lum - 18.0) / (225.0 - 18.0), 0.0, 1.0) ** 1.28
-alpha = np.clip(shape_a * (0.12 + 0.88 * texture), 0.0, 1.0)
+# Stronger code-only tone: dark maria keep only a faint floor of code; bright highlands/rays
+# become almost white glyphs. There is no photo wash in fx.js, so these glyph alphas ARE the moon.
+texture = np.clip((lum - 30.0) / (185.0 - 30.0), 0.0, 1.0) ** 1.15
+alpha = np.clip(shape_a * (0.05 + 0.95 * texture), 0.0, 1.0)
 
 rgba = np.zeros((SIZE, SIZE, 4), dtype=np.uint8)
 rgba[:, :, :3] = 255

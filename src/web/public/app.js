@@ -373,9 +373,13 @@ document.querySelectorAll('.sw[data-src]').forEach(function(sw){sw.addEventListe
 if($('diagBtn'))$('diagBtn').onclick=async function(){var out=$('diagOut'),cp=$('diagCopy');if(out){out.style.display='block';out.textContent='…';}try{var j=await (await fetch('/api/diagnose')).json();if(out)out.textContent=JSON.stringify(j,null,2);if(cp)cp.style.display='inline-block';}catch(e){if(out)out.textContent=tr('diagFail')+e.message;}};
 if($('healthRefresh'))$('healthRefresh').onclick=pollStatus;
 // 环境/翻译
-async function renderEnv(){var tb=$('envRows');if(!tb)return;tb.innerHTML='';
-  var e=null;try{e=await (await fetch('/api/env')).json();}catch(err){apiFail('#envRows',err);}
-  if(!e)return;
+var _envRenderSeq=0;
+async function renderEnv(){var tb=$('envRows');if(!tb)return;var seq=++_envRenderSeq;
+  var e=null;try{e=await (await fetch('/api/env')).json();}catch(err){if(seq===_envRenderSeq)apiFail('#envRows',err);}
+  if(!e||seq!==_envRenderSeq)return;
+  // 启动时 app.js 直接调用与 app-security 的初始 reRenderAll 会并发 renderEnv；
+  // 清表必须放在 await 后(仅最新序号可回填)，否则两个响应会各 append 一套 → 重复行。
+  tb.innerHTML='';
   var add=function(name,use,st,ok,btnLabel,btnWhat){var rowEl=document.createElement('tr');
     var c1=document.createElement('td');c1.textContent=name;
     var c2=document.createElement('td');c2.textContent=use;

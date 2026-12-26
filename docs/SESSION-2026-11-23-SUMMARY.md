@@ -1,7 +1,7 @@
 # SESSION 进度总结（最后更新 2026-12-25；文件名沿用 2026-11-23）
 
 > 下次接手先看本文件，再读 `docs/DEV-NOTES.md` 的 **449–477** 与 `docs/FEATURES/F-20261123-01-虚拟混音台.md`、`docs/FEATURES/F-20261219-01-好友欢迎多人连进.md`。
-> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计；478 LiveTranslate 本机升级安装；479 1.5 AGC 登月源码背景；480 月光月面反射背景重构**；之后提交以 `git log` / `git status` 为准）。
+> 当前代码基线：`14ecb7e`（464 混音台收口、465 桌面版启动修复、466 卡顿修复、467 本地 OCR 退役、468 LM Studio 本地视觉模型指引、469 OSCQuery 检测与好友欢迎日志级别修复、470 好友欢迎 1.4.0 多人连进、471 混音台/公告板界面优化、472 全量性能体检、473 LiveTranslate v1.0.2 适配、474 语音字幕显示增强、475 快节奏自适应纯译文/合并+最近字幕回看、476 性能与缺陷复查；**477 v1.4.9 发布准备/打包审计；478 LiveTranslate 本机升级安装；479 1.5 AGC 登月源码背景；480 月光月面反射背景重构；481 取消悬停/代码对比度增强/环境检测去重**；之后提交以 `git log` / `git status` 为准）。
 > **v1.4.9「同频」已发布（2026-12-25 15:42 +08，GitHub Release id `497069739`，latest/非预发布）**：三个资产的 GitHub digest 与本地一致，发布地址 https://github.com/dkxfox/VRCLiveBoard/releases/tag/v1.4.9 ；混音台与 11-23 起的开发内容进入正式发行包；本地产物位于 `dist\公开版\`，校验值追记在 `docs/RELEASE-ASSETS.json`。1.5.0「月光」仍是后续 PLANNED 主题卡。
 > 本机（2026-12-25 主力机 ROG_STRIX）：系统 Node v24.19.0 + npm 11.17.0 可用；VB-CABLE 已安装，`mixer-core-smoke` 26 PASS / 0 FAIL。2026-12-17 笔记本无 Node/VB-CABLE 的记录仅作历史。
 
@@ -24,6 +24,11 @@
 - 474/475 性能与缺陷复查（2026-12-22 晚，DEV-NOTES 476 / ISSUES M-20261222-04）：修快节奏在 `showOriginal=false` 时误把未翻译原文兜底进译文批次（现在仅开启原文时兜底）；`readLanguageMap` 由每次 WAL 变化重查 600 行/重建 1200 键(5.7–10ms)改为按 `id>lastId` 增量并入(1.23ms/新行)，首载/DB 变小/`max(id)<lastId`(清空历史 id 回退)才全量、锁库保留旧映射；`recentTranscriptEntries` 加 8-key 缓存(文件 size/mtime+DB/WAL sig+limit+lang)+64KB→256KB 尾读回落→未变化命中 5.83→0.91ms、回看接口热 7–10→3.0–3.6ms；`displayOpts` 仅 showLang 时读 asr hint；无新增轮询。160 组随机模糊+增量/全量映射对比(1771 键 0 失配)通过。
 - v1.4.9「同频」封版（2026-12-25，DEV-NOTES 477 / ISSUES M-20261225-01、02）：当前主力机 VB-CABLE 完整 core smoke **26 PASS / 0 FAIL**；`ws` overrides 8.23.4 / `semver` 7.8.6，npm audit 0 漏洞；修复 `make-market.js` 用 tar 写中文文件名丢 UTF-8 标志、`make-dist` 插件备份未排 camera-path/文档白名单写死、`listTranscriptFiles` 显式目录为空回落自动发现污染听写；重建官方市场 5 包（含 friend-welcome 1.4.0）与插件更新包；刷新安全基线；版本号/说明/历史/README/使用说明同步。**release-audit 最终 AUDIT PASS**（`审计报告-AUDIT-20261225-152304.txt`）：自测 12/12、常规门禁 15/0、隔离冒烟 12/0、Lite/Desktop 解包验收各 15/0（backend 208/0 与 206/0/2；plugin-behavior 165/0；capture-host 26/0/1）、市场 5 包与插件 3 包审计 PASS。产物 Desktop 225.44MB / Lite 9.13MB，SHA256 已在 `docs/RELEASE-ASSETS.json` 与 `dist\公开版\SHA256SUMS-v1.4.9.txt` 追记。
 - **1.5 背景动效（2026-12-25 晚，main 未发布，DEV-NOTES 479→480 / `F-20261225-01-AGC源码背景.md`）**：先按用户“把登月计算机程序下载下来，1.5 动效就用这个做背景”归档 Apollo 11 `Luminary099`/`Comanche055`（Virtual AGC + MIT Museum 转写，commit `d2474c7`，Public Domain Mark 1.0；`docs/AGC-APOLLO-11/`，175 `.agc` 不随包），生成 17 段/302 行真实源码到约 22.5KB `agc-bg-data.js`。用户再发手绘图：主题“月光”来自**无线电月面反射(EME)**——源码滚动成超级月亮，下方两根天线对着月亮，虚拟反射路径较高亮，鼠标悬停路径显示平时隐藏的那一小段源码；用户给出 `FullMoon2010.jpg`。**480 已把 `fx.js` 改为**：月照亮度 alpha 遮罩（`agc-moon-mask.png` 512×512/196KB，源自 CC BY-SA 3.0 Gregory H. Revera 月照，画布右下署名、原图只存 docs）裁出的代码月亮（R=min25%W,36%H，1920 时 CSS 直径~778px）+ 源码填充碟形天线/塔架（左右 `EME 01 LUMINARY 099`/`EME 02 COMANCHE 055`）+ 金色 V 路径/流动虚线/信号点/反射点 + 鼠标悬停左/右腿显示 LM/CM 的 `S-BAND ANTENNA R05` 隐藏原文。Edge CDP 实测 11/11（悬停/离开/toggle/blur/focus/reduced-motion）+ 主题切换成功；1920×1080 --disable-gpu 20s：开4.16% vs 关1.00%单核（Edge 进程组，含优化到2.33ms/tick）。**待用户视觉确认；未改 1.4.9 release/未上传。**
+
+- **1.5 背景第三轮（2026-12-26，DEV-NOTES 481 / `F-20261225-01-AGC源码背景.md`）**：按用户反馈「不需要鼠标悬停显示源码，增强代码月亮文字对比度，更能看出来是由代码显示的明暗组成的月亮而不是简单遮罩，并处理环境检测重复」：
+  - 背景：删除 `fx.js` 全部 hover 逻辑/`?fx=` 指针模拟/15fps 加速，删除 `index.html` 的 `#emeCode` CSS+tooltip；`build-agc-bg.js` 去掉 hidden，`agc-bg-data.js` 回到 21,458 bytes（17段302行不变）。月面去掉 15% 照片 wash，`agc-moon-mask.png` 改强对比亮度曲线（0.05+0.95×t^1.15，213,934 bytes），源码 600/9.4px、月面主色 mix(ink,mono,.14)，月面只由源代码字的亮暗组成；字体/路径/天线/月缘/署名保留。新截图 `agc-bg-blue-1920.png`、`agc-bg-blue-1440.png`、`agc-bg-amber-1920.png`、`agc-bg-scene-1920.png`；旧 hover 截图已删。
+  - 环境检测：`renderEnv` 在 await 前清表导致启动时 app.js 与 app-security 两次调用各插3行→6行；`app.js` 加 `_envRenderSeq` 仅最新响应 await 后清表回填，旧响应丢弃；`frontend-boot` 加静态断言；`ISSUES.md` M-20261226-01 FIXED，截图 `env-diagnostics-1920.png`。
+  - 验证：Edge CDP 13/13 true（无 `#emeCode`、无 hover 字段、鼠标无 tooltip；toggle/blur/focus/reduced-motion/主题正常；env 初始及并发后均3行/3唯一）；最终性能 1920 --disable-gpu 20s：开4.32% vs 关0.93%单核，drawMs 1.93ms/tick。**仍为 BUILD，待用户看效果确认；1.4.9 未改/未上传。**
 
 ## 1. 已完成功能
 
@@ -99,7 +104,7 @@
 2. 在 VRChat 内做混音台端到端 <100ms 验收与人工听感验收：预设增益/duck、Cue 麦克风回避；确认无误再把功能卡从 BUILD 收口。
 3. 1.5.0「月光」按主题卡继续规划/开发（本版是 1.4.x 功能版，未占用 1.5.0）。
 4. **上传授权门禁（用户 2026-12-25 明确要求）**：以后只有用户明确说要上传/发布到 GitHub 才可创建 Release 或上传资产；“准备发布”“审计通过”不是授权。用户已确认 v1.4.9 不撤回；详见 PROCESS-03 §2 与 DEV-NOTES 477 第 9 条。
-5. **1.5 月面反射背景已落 main（未发布）**：请用户看 EME 月面反射版截图（实页/悬停源码浮层/无 UI 场景）并确认；之后再决定是否继续改启动动画/其它 1.5 动效，并按 1.5 版本收口流程走。
+5. **1.5 月面反射背景已落 main（未发布）**：第三轮（481）已按反馈取消悬停源码、提高纯代码月亮的文字对比度、修好环境检测重复行；请用户看新截图（实页/无UI纯场景/环境检测）并确认。之后再决定是否继续改启动动画/其它 1.5 动效，并按 1.5 版本收口流程走。
 
 ## 5. 关键入口
 

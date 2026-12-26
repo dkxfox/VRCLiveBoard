@@ -107,10 +107,6 @@ td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--border2)}
 body.no-anim *{animation:none!important;transition:none!important}
 @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 #fxbg{position:fixed;inset:0;width:100vw;height:100vh;z-index:0;pointer-events:none}
-#emeCode{position:fixed;z-index:2;display:block;pointer-events:none;max-width:min(540px,78vw);padding:10px 13px 11px;border-left:2px solid #f6c958;border-radius:0 8px 8px 0;background:rgba(7,12,20,.91);color:var(--text);box-shadow:0 8px 28px rgba(0,0,0,.55),0 0 20px rgba(246,201,88,.13)}
-#emeCode[hidden]{display:none}
-#emeCodeSrc{display:block;font:600 10px/1.45 Consolas,"Cascadia Mono",monospace;color:#f6c958;letter-spacing:.08em;margin-bottom:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#emeCodeText{margin:0;font:11px/1.55 Consolas,"Cascadia Mono",monospace;color:#eaf0f7;white-space:pre-wrap;overflow-wrap:anywhere}
 #layout{position:relative;z-index:1}
 @media(max-width:920px){#grid2,#beGrid{grid-template-columns:1fr}}
 
@@ -488,5 +484,5 @@ body.no-anim *{animation:none!important;transition:none!important}
     </div>
   </div>
 </div>
-<div id="guideOverlay" hidden><div class="guidebox"><b class="guide-title" data-t="guideTitle"></b><div class="guide-body" data-t="guideText"></div><label class="row" style="gap:6px;align-items:center"><input type="checkbox" id="guideNoAuto"><span class="sub" data-t="guideNoAuto"></span></label><button id="guideOk" data-t="guideBtn"></button></div></div><div id="plgPanelOverlay" hidden><div class="guidebox" style="width:min(760px,86vw)"><div class="row" style="justify-content:space-between;align-items:center"><b class="guide-title" style="margin:0" data-t="plgTitle"></b><button class="small" id="plgPanelClose">✕</button></div><iframe id="plgPanelFrame" sandbox="allow-scripts allow-forms" style="width:100%;height:60vh;border:1px solid var(--border,#2a3543);border-radius:8px;background:#fff"></iframe></div></div><div id="note" hidden></div><div id="emeCode" role="tooltip" hidden><span id="emeCodeSrc"></span><pre id="emeCodeText"></pre></div><script src="/skin.js"></script>
+<div id="guideOverlay" hidden><div class="guidebox"><b class="guide-title" data-t="guideTitle"></b><div class="guide-body" data-t="guideText"></div><label class="row" style="gap:6px;align-items:center"><input type="checkbox" id="guideNoAuto"><span class="sub" data-t="guideNoAuto"></span></label><button id="guideOk" data-t="guideBtn"></button></div></div><div id="plgPanelOverlay" hidden><div class="guidebox" style="width:min(760px,86vw)"><div class="row" style="justify-content:space-between;align-items:center"><b class="guide-title" style="margin:0" data-t="plgTitle"></b><button class="small" id="plgPanelClose">✕</button></div><iframe id="plgPanelFrame" sandbox="allow-scripts allow-forms" style="width:100%;height:60vh;border:1px solid var(--border,#2a3543);border-radius:8px;background:#fff"></iframe></div></div><div id="note" hidden></div><script src="/skin.js"></script>
 <script src="/dsel.js"></script><script src="/mixer-page.js"></script><script src="/app.js"></script><script src="/app-security.js"></script><script src="/theme.js"></script><script src="/agc-bg-data.js"></script><script src="/fx.js"></script></body></html>
